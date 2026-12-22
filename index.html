@@ -130,6 +130,42 @@
   #principalNombre { font-weight: 600; margin-right: auto; }
   #txtSinControl { font-size: 13px; color: var(--gris); }
   #escenario { flex: 1; position: relative; background: var(--fondo-video); min-height: 200px; }
+  .vistas { display: inline-flex; background: var(--cielo); border-radius: 8px; padding: 2px; }
+  .vistas button { background: transparent; color: var(--azul); padding: 6px 12px; border-radius: 6px; font-size: 13px; }
+  .vistas button:hover { background: #d6e6f8; }
+  .vistas button.activa { background: var(--azul-2); color: #fff; }
+  #mosaico {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    gap: 6px;
+    padding: 6px;
+    z-index: 3;
+    background: var(--fondo-video);
+  }
+  .celda {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: zoom-in;
+    background: #000;
+    border: 2px solid transparent;
+  }
+  .celda:hover { border-color: var(--azul-2); }
+  .celda video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .celda span {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    background: rgba(11, 61, 145, .8);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+  }
   #txtContador { font-size: 13px; color: var(--gris); }
   #btnCompleta { font-size: 18px; line-height: 1; padding: 6px 10px; }
   .flecha {
@@ -261,6 +297,10 @@
         <span id="txtSinControl" class="oculto"></span>
         <button id="btnPedir" class="oculto">Pedir control</button>
         <button id="btnSoltar" class="rojo oculto">Soltar control</button>
+        <span id="selVista" class="vistas oculto">
+          <button id="vistaUna" class="activa" title="Una pantalla en grande">Una</button>
+          <button id="vistaMosaico" title="Todas las pantallas lado a lado">Lado a lado</button>
+        </span>
         <button id="btnCompleta" class="claro" title="Pantalla completa">⛶</button>
       </div>
       <div id="escenario">
@@ -268,6 +308,7 @@
         <div id="capaControl" tabindex="0" class="oculto"></div>
         <button id="btnAnt" class="flecha izq oculto" title="Pantalla anterior">‹</button>
         <button id="btnSig" class="flecha der oculto" title="Pantalla siguiente">›</button>
+        <div id="mosaico" class="oculto"></div>
         <div id="vacio">Cuando alguien comparta su pantalla aparecerá aquí.<br>Haz clic en una miniatura para cambiar de pantalla.</div>
       </div>
     </section>
@@ -303,7 +344,8 @@ const st = {
   agente: null,
   controlador: null,     // quién controla mi pantalla
   peticion: null,        // quién pide control
-  controlando: null      // a quién controlo yo
+  controlando: null,     // a quién controlo yo
+  vista: 'una'           // 'una' o 'mosaico'
 };
 
 /* ---------- Utilidades ---------- */
@@ -576,6 +618,20 @@ function pintar() {
   $('btnSoltar').classList.toggle('oculto', !controlo);
   $('capaControl').classList.toggle('oculto', !controlo);
 
+  // Vista lado a lado
+  const mosaico = st.vista === 'mosaico' && todas.length > 1;
+  $('selVista').classList.toggle('oculto', todas.length < 2);
+  $('vistaUna').classList.toggle('activa', !mosaico);
+  $('vistaMosaico').classList.toggle('activa', mosaico);
+  $('mosaico').classList.toggle('oculto', !mosaico);
+  $('miniaturas').classList.toggle('oculto', mosaico);
+  pintarMosaico(mosaico ? todas : []);
+  if (mosaico) {
+    $('principalNombre').textContent = 'Todas las pantallas';
+    $('txtContador').textContent = '';
+    ['btnAnt', 'btnSig', 'btnPedir', 'txtSinControl'].forEach(id => $(id).classList.add('oculto'));
+  }
+
   // Personas
   const gente = $('listaGente');
   gente.innerHTML = '';
@@ -593,9 +649,45 @@ function pintar() {
   $('btnCompartir').classList.toggle('activo', !!st.miStream);
 }
 
+const videosMosaico = {};
+function pintarMosaico(todas) {
+  const cont = $('mosaico');
+  const ids = new Set(todas.map(p => p.id));
+  for (const id of Object.keys(videosMosaico)) {
+    if (!ids.has(id)) { videosMosaico[id].remove(); delete videosMosaico[id]; }
+  }
+  if (!todas.length) return;
+  const cols = Math.ceil(Math.sqrt(todas.length));
+  cont.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  cont.style.gridTemplateRows = `repeat(${Math.ceil(todas.length / cols)}, 1fr)`;
+  for (const p of todas) {
+    let el = videosMosaico[p.id];
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'celda';
+      el.title = 'Ver en grande';
+      el.innerHTML = '<video autoplay playsinline muted></video><span></span>';
+      el.onclick = () => cambiarPrincipal(p.id);
+      videosMosaico[p.id] = el;
+    }
+    cont.appendChild(el); // mantiene el orden
+    const v = el.querySelector('video');
+    if (v.srcObject !== p.stream) { v.srcObject = p.stream; v.play().catch(() => {}); }
+    el.querySelector('span').textContent = p.id === st.peer.id ? 'Tu pantalla' : nombreDe(p.id);
+  }
+}
+
+function cambiarVista(vista) {
+  if (vista === 'mosaico' && st.controlando) terminarControlando(true);
+  st.vista = vista;
+  pintar();
+}
+$('vistaUna').onclick = () => cambiarVista('una');
+$('vistaMosaico').onclick = () => cambiarVista('mosaico');
+
 function navegar(paso) {
   const todas = pantallas();
-  if (todas.length < 2) return;
+  if (todas.length < 2 || st.vista === 'mosaico') return;
   const i = todas.findIndex(p => p.id === st.principal);
   cambiarPrincipal(todas[(i + paso + todas.length) % todas.length].id);
 }
@@ -641,6 +733,7 @@ document.addEventListener('keydown', ev => {
 function cambiarPrincipal(id) {
   if (st.controlando && st.controlando !== id) terminarControlando(true);
   st.principal = id;
+  st.vista = 'una';
   pintar();
 }
 
@@ -815,6 +908,7 @@ $('btnSoltar').onclick = () => terminarControlando(true);
 function iniciarControl(id) {
   st.controlando = id;
   st.principal = id;
+  st.vista = 'una';
   $('btnPedir').textContent = 'Pedir control';
   $('btnPedir').disabled = false;
   pintar();

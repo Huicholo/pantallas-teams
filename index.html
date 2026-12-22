@@ -193,6 +193,44 @@
     border-radius: 0;
   }
   #principal:fullscreen { border-radius: 0; }
+  .lienzo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  #capaDibujo { position: absolute; inset: 0; z-index: 1; cursor: crosshair; touch-action: none; }
+  #herramientas {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+    max-width: calc(100% - 24px);
+    overflow-x: auto;
+  }
+  #herramientas button { background: transparent; color: var(--texto); padding: 6px 7px; border-radius: 6px; display: flex; }
+  #herramientas button:hover { background: var(--cielo); }
+  #herramientas button.activa { background: var(--azul-2); color: #fff; }
+  #herramientas .color { width: 22px; height: 22px; padding: 0; margin: 0 2px; border-radius: 50%; background: var(--c); border: 2px solid #d5dfeb; }
+  #herramientas .color:hover { background: var(--c); transform: scale(1.1); }
+  #herramientas .color.activa { background: var(--c); border-color: var(--azul); box-shadow: 0 0 0 2px #fff inset; }
+  #herramientas .sep { width: 1px; height: 22px; background: #d5dfeb; margin: 0 4px; }
+  .entradaTexto {
+    position: absolute;
+    z-index: 5;
+    font: 600 16px "Segoe UI", sans-serif;
+    padding: 2px 6px;
+    border: 2px solid var(--azul-2);
+    border-radius: 4px;
+    width: 220px;
+  }
+  #selCuadricula { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid #cdd9e8; border-radius: 8px; color: var(--azul); background: #fff; }
+  .celda canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .celda.arrastrando { opacity: .4; }
+  .celda.destino { border-color: #fdd835; }
   #escenario video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   #capaControl {
     position: absolute;
@@ -299,13 +337,46 @@
         <button id="btnSoltar" class="rojo oculto">Soltar control</button>
         <span id="selVista" class="vistas oculto">
           <button id="vistaUna" class="activa" title="Una pantalla en grande">Una</button>
-          <button id="vistaMosaico" title="Todas las pantallas lado a lado">Lado a lado</button>
+          <button id="vistaMosaico" title="Todas las pantallas a la vez">Mosaico</button>
         </span>
+        <select id="selCuadricula" class="oculto" title="Cuadrícula">
+          <option value="auto">Automática</option>
+          <option value="c2">2 columnas</option>
+          <option value="c3">3 columnas</option>
+          <option value="c4">4 columnas</option>
+          <option value="fila">Todas en una fila</option>
+          <option value="columna">Todas en una columna</option>
+          <option value="destacada">Una destacada</option>
+        </select>
         <button id="btnCompleta" class="claro" title="Pantalla completa">⛶</button>
       </div>
       <div id="escenario">
         <video id="videoGrande" autoplay playsinline muted></video>
+        <canvas id="lienzo" class="lienzo"></canvas>
+        <div id="capaDibujo" class="oculto"></div>
         <div id="capaControl" tabindex="0" class="oculto"></div>
+        <div id="herramientas" class="oculto">
+          <button data-h="puntero" class="activa" title="Puntero (sin dibujar)"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2l9 6-4 1.2L11 14l-1.8.9-2-4.4L4 13z" fill="currentColor"/></svg></button>
+          <button data-h="lapiz" title="Lápiz"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l.8-3.2L11 2.6l2.4 2.4-7.2 7.2z"/></svg></button>
+          <button data-h="marcador" title="Resaltador"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12.5h11" stroke-width="4" opacity=".55"/><path d="M6 9l5-5 2 2-5 5H6z"/></svg></button>
+          <button data-h="linea" title="Línea"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13L13 3"/></svg></button>
+          <button data-h="flecha" title="Flecha"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13L13 3M7.5 3H13v5.5"/></svg></button>
+          <button data-h="rect" title="Rectángulo"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="11" height="8" rx="1"/></svg></button>
+          <button data-h="circulo" title="Círculo"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="8" cy="8" rx="5.5" ry="5"/></svg></button>
+          <button data-h="texto" title="Texto"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5h10M8 3.5V13"/></svg></button>
+          <button data-h="borrador" title="Borrador (clic sobre un trazo)"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 13H13M2.8 9.6l6-6 3.6 3.6-6 6H4.6z"/></svg></button>
+          <span class="sep"></span>
+          <button class="color activa" data-c="#e53935" style="--c:#e53935" title="Rojo"></button>
+          <button class="color" data-c="#fdd835" style="--c:#fdd835" title="Amarillo"></button>
+          <button class="color" data-c="#43a047" style="--c:#43a047" title="Verde"></button>
+          <button class="color" data-c="#1e88e5" style="--c:#1e88e5" title="Azul"></button>
+          <button class="color" data-c="#111111" style="--c:#111111" title="Negro"></button>
+          <button class="color" data-c="#ffffff" style="--c:#ffffff" title="Blanco"></button>
+          <span class="sep"></span>
+          <button id="btnDeshacer" title="Deshacer mi último trazo"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.5h5.5a3 3 0 010 6H7M5 6.5L8 3.5M5 6.5l3 3"/></svg></button>
+          <button id="btnBorrarTodo" title="Borrar todas las anotaciones de esta pantalla"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg></button>
+        </div>
+
         <button id="btnAnt" class="flecha izq oculto" title="Pantalla anterior">‹</button>
         <button id="btnSig" class="flecha der oculto" title="Pantalla siguiente">›</button>
         <div id="mosaico" class="oculto"></div>
@@ -345,7 +416,13 @@ const st = {
   controlador: null,     // quién controla mi pantalla
   peticion: null,        // quién pide control
   controlando: null,     // a quién controlo yo
-  vista: 'una'           // 'una' o 'mosaico'
+  vista: 'una',          // 'una' o 'mosaico'
+  cuadricula: localStorage.getItem('pmt-cuadricula') || 'auto',
+  orden: [],             // orden de las pantallas (se puede arrastrar)
+  cursores: {},          // id -> { p, x, y, t }
+  anot: {},              // pantalla -> { idTrazo: trazo }
+  herr: 'puntero',
+  colorAnot: '#e53935'
 };
 
 /* ---------- Utilidades ---------- */
@@ -490,6 +567,24 @@ function mensajeDirecto(de, m) {
         st.salientes[de] = call;
         call.on('close', () => delete st.salientes[de]);
       }
+      if (st.miStream) enviar(de, { t: 'anot-todo', p: st.peer.id, trazos: st.anot[st.peer.id] || {} });
+      break;
+    case 'cursor':
+      if (m.fuera) delete st.cursores[de];
+      else if (typeof m.p === 'string') st.cursores[de] = { p: m.p, x: +m.x, y: +m.y, t: Date.now() };
+      break;
+    case 'anot':
+      if (typeof m.p === 'string' && validoTrazo(m.tr)) trazosDe(m.p)[m.tr.id] = m.tr;
+      break;
+    case 'anot-borrar':
+      if (typeof m.p !== 'string') break;
+      if (m.todo) delete st.anot[m.p];
+      else if (st.anot[m.p]) delete st.anot[m.p][m.id];
+      break;
+    case 'anot-todo':
+      if (typeof m.p === 'string' && m.trazos && typeof m.trazos === 'object') {
+        st.anot[m.p] = Object.fromEntries(Object.entries(m.trazos).filter(([, tr]) => validoTrazo(tr)));
+      }
       break;
     case 'pedirControl':
       if (!st.controlador && (st.agente || DEMO)) {
@@ -529,6 +624,10 @@ function actualizarLista(lista) {
   for (const id of Object.keys(st.recibidos)) {
     if (!lista[id]?.compartiendo) quitarRecibido(id);
   }
+  for (const id of Object.keys(st.anot)) {
+    if (id !== st.peer.id && !lista[id]?.compartiendo) delete st.anot[id];
+  }
+  for (const id of Object.keys(st.cursores)) if (!lista[id]) delete st.cursores[id];
   if (st.controlando && !lista[st.controlando]?.controlable) terminarControlando(false);
   pintar();
 }
@@ -558,7 +657,8 @@ function quitarRecibido(id) {
 function pantallas() {
   const lista = Object.entries(st.recibidos).map(([id, r]) => ({ id, stream: r.stream }));
   if (st.miStream) lista.unshift({ id: st.peer.id, stream: st.miStream });
-  return lista;
+  for (const p of lista) if (!st.orden.includes(p.id)) st.orden.push(p.id);
+  return lista.sort((a, b) => st.orden.indexOf(a.id) - st.orden.indexOf(b.id));
 }
 
 /* ---------- Pintar ---------- */
@@ -624,6 +724,11 @@ function pintar() {
   $('vistaUna').classList.toggle('activa', !mosaico);
   $('vistaMosaico').classList.toggle('activa', mosaico);
   $('mosaico').classList.toggle('oculto', !mosaico);
+  $('selCuadricula').classList.toggle('oculto', !mosaico);
+  $('selCuadricula').value = st.cuadricula;
+  const anotar = !mosaico && !!elegida && !controlo;
+  $('herramientas').classList.toggle('oculto', !anotar);
+  $('capaDibujo').classList.toggle('oculto', !anotar || st.herr === 'puntero');
   $('miniaturas').classList.toggle('oculto', mosaico);
   pintarMosaico(mosaico ? todas : []);
   if (mosaico) {
@@ -658,19 +763,42 @@ function pintarMosaico(todas) {
   }
   if (!todas.length) return;
   const cols = Math.ceil(Math.sqrt(todas.length));
-  cont.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-  cont.style.gridTemplateRows = `repeat(${Math.ceil(todas.length / cols)}, 1fr)`;
+  const n = todas.length;
+  const destacada = st.cuadricula === 'destacada' && n > 1;
+  let c = cols;
+  if (st.cuadricula === 'c2') c = Math.min(n, 2);
+  else if (st.cuadricula === 'c3') c = Math.min(n, 3);
+  else if (st.cuadricula === 'c4') c = Math.min(n, 4);
+  else if (st.cuadricula === 'fila') c = n;
+  else if (st.cuadricula === 'columna') c = 1;
+  if (destacada) {
+    cont.style.gridTemplateColumns = '3fr 1fr';
+    cont.style.gridTemplateRows = `repeat(${Math.max(n - 1, 3)}, 1fr)`;
+  } else {
+    cont.style.gridTemplateColumns = `repeat(${c}, 1fr)`;
+    cont.style.gridTemplateRows = `repeat(${Math.ceil(n / c)}, 1fr)`;
+  }
   for (const p of todas) {
     let el = videosMosaico[p.id];
     if (!el) {
       el = document.createElement('div');
       el.className = 'celda';
       el.title = 'Ver en grande';
-      el.innerHTML = '<video autoplay playsinline muted></video><span></span>';
+      el.innerHTML = '<video autoplay playsinline muted></video><canvas></canvas><span></span>';
+      el.dataset.id = p.id;
+      el.draggable = true;
       el.onclick = () => cambiarPrincipal(p.id);
+      el.ondragstart = ev => { ev.dataTransfer.setData('text/plain', p.id); el.classList.add('arrastrando'); };
+      el.ondragend = () => el.classList.remove('arrastrando');
+      el.ondragover = ev => { ev.preventDefault(); el.classList.add('destino'); };
+      el.ondragleave = () => el.classList.remove('destino');
+      el.ondrop = ev => { ev.preventDefault(); el.classList.remove('destino'); moverEnOrden(ev.dataTransfer.getData('text/plain'), p.id); };
       videosMosaico[p.id] = el;
     }
     cont.appendChild(el); // mantiene el orden
+    const i = todas.indexOf(p);
+    el.style.gridRow = destacada && i === 0 ? `1 / span ${Math.max(n - 1, 3)}` : '';
+    el.style.gridColumn = destacada ? (i === 0 ? '1' : '2') : '';
     const v = el.querySelector('video');
     if (v.srcObject !== p.stream) { v.srcObject = p.stream; v.play().catch(() => {}); }
     el.querySelector('span').textContent = p.id === st.peer.id ? 'Tu pantalla' : nombreDe(p.id);
@@ -788,6 +916,7 @@ $('btnCompartir').onclick = async () => {
 };
 
 function dejarDeCompartir() {
+  delete st.anot[st.peer.id];
   if (st.controlador) terminarControlado();
   st.miStream?.getTracks().forEach(t => t.stop());
   st.miStream = null;
@@ -988,6 +1117,325 @@ if (DEMO) {
     original(de, m);
   };
 }
+
+/* ---------- Cuadrícula y orden ---------- */
+$('selCuadricula').onchange = ev => {
+  st.cuadricula = ev.target.value;
+  try { localStorage.setItem('pmt-cuadricula', st.cuadricula); } catch {}
+  pintar();
+};
+function moverEnOrden(de, a) {
+  if (!de || de === a) return;
+  const desde = st.orden.indexOf(de), hasta = st.orden.indexOf(a);
+  if (desde < 0 || hasta < 0) return;
+  st.orden.splice(desde, 1);
+  st.orden.splice(st.orden.indexOf(a) + (desde < hasta ? 1 : 0), 0, de);
+  pintar();
+}
+
+/* ---------- Colores, envío a todos y geometría ---------- */
+const PALETA = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#00897b', '#d81b60', '#6d4c41'];
+function colorDe(id) {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETA[h % PALETA.length];
+}
+function enviarATodos(msg) {
+  for (const id of Object.keys(st.lista)) if (id !== st.peer?.id) enviar(id, msg);
+}
+function rectContenido(video, ancho, alto) {
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+  const e = Math.min(ancho / vw, alto / vh);
+  const w = vw * e, h = vh * e;
+  return { x: (ancho - w) / 2, y: (alto - h) / 2, w, h };
+}
+function normalizar(video, ev) {
+  const r = video.getBoundingClientRect();
+  const c = rectContenido(video, r.width, r.height);
+  return { x: (ev.clientX - r.left - c.x) / c.w, y: (ev.clientY - r.top - c.y) / c.h };
+}
+const dentro = pos => pos.x >= 0 && pos.x <= 1 && pos.y >= 0 && pos.y <= 1;
+const r4 = v => Math.round(v * 10000) / 10000;
+
+/* ---------- Cursores con nombre ---------- */
+let ultimoCursor = 0, cursorFuera = true;
+function enviarCursor(p, pos) {
+  const ahora = performance.now();
+  if (ahora - ultimoCursor < 50) return;
+  ultimoCursor = ahora;
+  cursorFuera = false;
+  enviarATodos({ t: 'cursor', p, x: r4(pos.x), y: r4(pos.y) });
+}
+function cursorSalio() {
+  if (cursorFuera) return;
+  cursorFuera = true;
+  enviarATodos({ t: 'cursor', fuera: true });
+}
+$('escenario').addEventListener('mousemove', ev => {
+  if (st.vista === 'mosaico' && pantallas().length > 1) return;
+  if (!st.principal) return;
+  const pos = normalizar($('videoGrande'), ev);
+  dentro(pos) ? enviarCursor(st.principal, pos) : cursorSalio();
+});
+$('mosaico').addEventListener('mousemove', ev => {
+  const celda = ev.target.closest('.celda');
+  if (!celda) return cursorSalio();
+  const pos = normalizar(celda.querySelector('video'), ev);
+  dentro(pos) ? enviarCursor(celda.dataset.id, pos) : cursorSalio();
+});
+$('escenario').addEventListener('mouseleave', cursorSalio);
+
+/* ---------- Anotaciones ---------- */
+const TIPOS = ['lapiz', 'marcador', 'linea', 'flecha', 'rect', 'circulo', 'texto'];
+const misTrazos = [];
+function trazosDe(p) { return st.anot[p] || (st.anot[p] = {}); }
+function validoTrazo(tr) {
+  return tr && typeof tr.id === 'string' && TIPOS.includes(tr.h) && typeof tr.c === 'string' && /^#[0-9a-f]{6}$/i.test(tr.c)
+    && Array.isArray(tr.pts) && tr.pts.length > 0 && tr.pts.length <= 3000
+    && tr.pts.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite))
+    && (tr.h !== 'texto' || (typeof tr.s === 'string' && tr.s.length <= 200));
+}
+
+document.querySelectorAll('#herramientas [data-h]').forEach(b => b.onclick = () => elegirHerramienta(b.dataset.h));
+document.querySelectorAll('#herramientas [data-c]').forEach(b => b.onclick = () => {
+  st.colorAnot = b.dataset.c;
+  document.querySelectorAll('#herramientas [data-c]').forEach(x => x.classList.toggle('activa', x === b));
+});
+function elegirHerramienta(h) {
+  st.herr = h;
+  document.querySelectorAll('#herramientas [data-h]').forEach(x => x.classList.toggle('activa', x.dataset.h === h));
+  pintar();
+}
+
+const capaDib = $('capaDibujo');
+let actual = null, ultimoEnvioTrazo = 0;
+capaDib.addEventListener('pointerdown', ev => {
+  if (!st.principal || ev.button !== 0) return;
+  const p = st.principal;
+  const pos = normalizar($('videoGrande'), ev);
+  if (!dentro(pos) || st.herr === 'texto') return;
+  ev.preventDefault();
+  capaDib.setPointerCapture(ev.pointerId);
+  if (st.herr === 'borrador') { actual = { p, borrando: true }; return borrarCerca(p, pos); }
+  const tr = { id: aleatorio(10), autor: st.peer.id, h: st.herr, c: st.colorAnot, pts: [[r4(pos.x), r4(pos.y)]] };
+  if (st.herr !== 'lapiz' && st.herr !== 'marcador') tr.pts.push([r4(pos.x), r4(pos.y)]);
+  trazosDe(p)[tr.id] = tr;
+  actual = { p, tr };
+});
+capaDib.addEventListener('pointermove', ev => {
+  if (!actual) return;
+  const v = normalizar($('videoGrande'), ev);
+  const pos = { x: Math.min(1, Math.max(0, v.x)), y: Math.min(1, Math.max(0, v.y)) };
+  if (actual.borrando) return borrarCerca(actual.p, pos);
+  const pts = actual.tr.pts;
+  if (actual.tr.h === 'lapiz' || actual.tr.h === 'marcador') {
+    const [ux, uy] = pts[pts.length - 1];
+    if (Math.hypot(pos.x - ux, pos.y - uy) < 0.002 || pts.length >= 3000) return;
+    pts.push([r4(pos.x), r4(pos.y)]);
+  } else pts[1] = [r4(pos.x), r4(pos.y)];
+  const ahora = performance.now();
+  if (ahora - ultimoEnvioTrazo > 60) {
+    ultimoEnvioTrazo = ahora;
+    enviarATodos({ t: 'anot', p: actual.p, tr: actual.tr });
+  }
+});
+function terminarTrazo() {
+  if (!actual) return;
+  if (!actual.borrando) {
+    enviarATodos({ t: 'anot', p: actual.p, tr: actual.tr });
+    misTrazos.push([actual.p, actual.tr.id]);
+  }
+  actual = null;
+}
+capaDib.addEventListener('pointerup', terminarTrazo);
+capaDib.addEventListener('click', ev => {
+  if (st.herr !== 'texto' || !st.principal) return;
+  const pos = normalizar($('videoGrande'), ev);
+  if (dentro(pos)) pedirTexto(st.principal, pos, ev);
+});
+capaDib.addEventListener('pointercancel', terminarTrazo);
+
+function pedirTexto(p, pos, ev) {
+  const r = $('escenario').getBoundingClientRect();
+  const inp = document.createElement('input');
+  inp.className = 'entradaTexto';
+  inp.maxLength = 200;
+  inp.placeholder = 'Escribe y presiona Enter';
+  inp.style.left = Math.min(ev.clientX - r.left, r.width - 230) + 'px';
+  inp.style.top = Math.max(0, ev.clientY - r.top - 16) + 'px';
+  inp.style.color = st.colorAnot === '#ffffff' ? '#111' : st.colorAnot;
+  $('escenario').appendChild(inp);
+  setTimeout(() => inp.focus(), 0);
+  let listo = false;
+  const fin = guardar => {
+    if (listo) return;
+    listo = true;
+    const s = inp.value.trim();
+    inp.remove();
+    if (!guardar || !s) return;
+    const tr = { id: aleatorio(10), autor: st.peer.id, h: 'texto', c: st.colorAnot, pts: [[r4(pos.x), r4(pos.y)]], s };
+    trazosDe(p)[tr.id] = tr;
+    enviarATodos({ t: 'anot', p, tr });
+    misTrazos.push([p, tr.id]);
+  };
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') fin(true);
+    if (e.key === 'Escape') fin(false);
+  });
+  inp.addEventListener('blur', () => fin(true));
+}
+
+function puntosDeTrazo(tr) {
+  const [a, b] = [tr.pts[0], tr.pts[1] || tr.pts[0]];
+  if (tr.h === 'rect') return [a, [b[0], a[1]], b, [a[0], b[1]], a];
+  if (tr.h === 'circulo') {
+    const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, rx = Math.abs(b[0] - a[0]) / 2, ry = Math.abs(b[1] - a[1]) / 2;
+    return Array.from({ length: 33 }, (_, i) => [cx + rx * Math.cos(i / 32 * 2 * Math.PI), cy + ry * Math.sin(i / 32 * 2 * Math.PI)]);
+  }
+  return tr.pts;
+}
+function distanciaSegmento(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+function borrarCerca(p, pos) {
+  const q = [pos.x, pos.y];
+  for (const [id, tr] of Object.entries(st.anot[p] || {})) {
+    let d;
+    if (tr.h === 'texto') d = Math.hypot(q[0] - tr.pts[0][0], q[1] - tr.pts[0][1]) - 0.02;
+    else {
+      const pts = puntosDeTrazo(tr);
+      d = pts.length === 1 ? Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1])
+        : Math.min(...pts.slice(1).map((b, i) => distanciaSegmento(q, pts[i], b)));
+    }
+    if (d < 0.015) {
+      delete st.anot[p][id];
+      enviarATodos({ t: 'anot-borrar', p, id });
+    }
+  }
+}
+
+$('btnDeshacer').onclick = () => {
+  while (misTrazos.length) {
+    const [p, id] = misTrazos.pop();
+    if (st.anot[p]?.[id]) {
+      delete st.anot[p][id];
+      enviarATodos({ t: 'anot-borrar', p, id });
+      return;
+    }
+  }
+};
+$('btnBorrarTodo').onclick = () => {
+  const p = st.principal;
+  if (!p || !Object.keys(st.anot[p] || {}).length) return;
+  delete st.anot[p];
+  enviarATodos({ t: 'anot-borrar', p, todo: true });
+};
+document.addEventListener('keydown', ev => {
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement === capa) return;
+  if (ev.key === 'Escape' && st.herr !== 'puntero') elegirHerramienta('puntero');
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); $('btnDeshacer').click(); }
+});
+
+/* ---------- Dibujo de anotaciones y cursores ---------- */
+function dibujarTrazos(g, c, trazos) {
+  for (const tr of Object.values(trazos)) {
+    const P = q => [c.x + q[0] * c.w, c.y + q[1] * c.h];
+    g.save();
+    g.strokeStyle = g.fillStyle = tr.c;
+    g.lineCap = g.lineJoin = 'round';
+    g.lineWidth = Math.max(2, c.h * 0.004);
+    if (tr.h === 'marcador') { g.globalAlpha = 0.38; g.lineWidth = Math.max(8, c.h * 0.025); }
+    g.beginPath();
+    if (tr.h === 'texto') {
+      const [x, y] = P(tr.pts[0]);
+      const tam = Math.max(14, c.h * 0.045);
+      g.font = `600 ${tam}px "Segoe UI", sans-serif`;
+      g.textBaseline = 'top';
+      g.lineWidth = Math.max(2, tam / 6);
+      g.strokeStyle = tr.c === '#111111' ? '#ffffff' : '#111111';
+      g.globalAlpha = 0.6;
+      g.strokeText(tr.s, x, y);
+      g.globalAlpha = 1;
+      g.fillText(tr.s, x, y);
+    } else if (tr.h === 'circulo') {
+      const [x1, y1] = P(tr.pts[0]), [x2, y2] = P(tr.pts[1] || tr.pts[0]);
+      g.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
+      g.stroke();
+    } else if (tr.h === 'rect') {
+      const [x1, y1] = P(tr.pts[0]), [x2, y2] = P(tr.pts[1] || tr.pts[0]);
+      g.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+    } else {
+      const pts = tr.pts.map(P);
+      g.moveTo(...pts[0]);
+      if (pts.length === 1) g.lineTo(pts[0][0] + 0.1, pts[0][1]);
+      for (const q of pts.slice(1)) g.lineTo(...q);
+      g.stroke();
+      if (tr.h === 'flecha' && pts.length > 1) {
+        const [x1, y1] = pts[0], [x2, y2] = pts[1];
+        const ang = Math.atan2(y2 - y1, x2 - x1), largo = Math.max(10, c.h * 0.025);
+        g.beginPath();
+        g.moveTo(x2, y2);
+        g.lineTo(x2 - largo * Math.cos(ang - 0.45), y2 - largo * Math.sin(ang - 0.45));
+        g.lineTo(x2 - largo * Math.cos(ang + 0.45), y2 - largo * Math.sin(ang + 0.45));
+        g.closePath();
+        g.fill();
+      }
+    }
+    g.restore();
+  }
+}
+function dibujarCursores(g, c, p) {
+  const ahora = Date.now();
+  for (const [id, cur] of Object.entries(st.cursores)) {
+    if (cur.p !== p || ahora - cur.t > 5000 || !st.lista[id]) continue;
+    const x = c.x + cur.x * c.w, y = c.y + cur.y * c.h;
+    const col = colorDe(id);
+    g.save();
+    g.translate(x, y);
+    g.beginPath();
+    g.moveTo(0, 0); g.lineTo(0, 17); g.lineTo(4.5, 13); g.lineTo(8, 20); g.lineTo(10.5, 19); g.lineTo(7, 12); g.lineTo(12.5, 12);
+    g.closePath();
+    g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
+    g.fill(); g.stroke();
+    const nombre = st.lista[id].nombre;
+    g.font = '600 12px "Segoe UI", sans-serif';
+    const w = g.measureText(nombre).width + 12;
+    g.fillStyle = col;
+    g.beginPath();
+    g.roundRect ? g.roundRect(12, 18, w, 20, 6) : g.rect(12, 18, w, 20);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.textBaseline = 'middle';
+    g.fillText(nombre, 18, 28.5);
+    g.restore();
+  }
+}
+function pintarCapa(cv, video, p) {
+  const r = cv.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, r.width, r.height);
+  if (!p || !video.videoWidth || !r.width) return;
+  const c = rectContenido(video, r.width, r.height);
+  dibujarTrazos(g, c, st.anot[p] || {});
+  dibujarCursores(g, c, p);
+}
+function bucle() {
+  if (st.peer) {
+    const mosaico = st.vista === 'mosaico' && pantallas().length > 1;
+    pintarCapa($('lienzo'), $('videoGrande'), mosaico ? null : st.principal);
+    if (mosaico) for (const [id, el] of Object.entries(videosMosaico)) pintarCapa(el.querySelector('canvas'), el.querySelector('video'), id);
+  }
+  requestAnimationFrame(bucle);
+}
+requestAnimationFrame(bucle);
 
 window.addEventListener('beforeunload', () => {
   if (st.controlador) terminarControlado();

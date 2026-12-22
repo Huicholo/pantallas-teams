@@ -84,12 +84,25 @@ def main():
     base = sys.argv[1].rstrip("/") + "/"
     SALIDA.mkdir(exist_ok=True)
     iconos()
-    (SALIDA / "manifest.json").write_text(json.dumps(manifiesto(base), indent=2, ensure_ascii=False), encoding="utf-8")
-    zip_ruta = AQUI / "pantallas-teams.zip"
-    with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as z:
-        for nombre in ("manifest.json", "color.png", "outline.png"):
-            z.write(SALIDA / nombre, nombre)
-    print(f"Listo: {zip_ruta}")
+    completo = manifiesto(base)
+
+    # Versión sencilla: formato 1.16, sin permisos opcionales, solo lo indispensable para reuniones
+    sencillo = json.loads(json.dumps(completo))
+    sencillo["$schema"] = "https://developer.microsoft.com/en-us/json-schemas/teams/v1.16/MicrosoftTeams.schema.json"
+    sencillo["manifestVersion"] = "1.16"
+    sencillo["version"] = "0.3.1"
+    sencillo.pop("devicePermissions", None)
+    sencillo.pop("permissions", None)
+    sencillo["configurableTabs"][0]["context"] = ["meetingSidePanel", "meetingStage", "meetingChatTab", "channelTab", "privateChatTab"]
+
+    for nombre_zip, m in (("pantallas-teams.zip", completo), ("pantallas-teams-sencillo.zip", sencillo)):
+        # ASCII y saltos de línea LF: evita problemas de codificación en el validador de Teams
+        (SALIDA / "manifest.json").write_bytes(json.dumps(m, indent=2, ensure_ascii=True).encode("ascii"))
+        zip_ruta = AQUI / nombre_zip
+        with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as z:
+            for nombre in ("manifest.json", "color.png", "outline.png"):
+                z.write(SALIDA / nombre, nombre)
+        print(f"Listo: {zip_ruta}")
 
 
 if __name__ == "__main__":

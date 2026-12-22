@@ -43,7 +43,7 @@ def manifiesto(base):
     return {
         "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
         "manifestVersion": "1.17",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "id": APP_ID,
         "developer": {
             "name": "Prueba interna",
@@ -51,16 +51,16 @@ def manifiesto(base):
             "privacyUrl": base,
             "termsOfUseUrl": base,
         },
-        "name": {"short": "Prueba de captura", "full": "Prueba de captura de pantalla"},
+        "name": {"short": "Pantallas", "full": "Pantallas compartidas"},
         "description": {
-            "short": "Prueba si una app de Teams puede capturar pantalla.",
-            "full": "Prueba técnica: intenta capturar la pantalla desde una app embebida en Teams y muestra el diagnóstico.",
+            "short": "Varias personas comparten pantalla a la vez y eliges cuál ver.",
+            "full": "Sala donde varias personas comparten su pantalla al mismo tiempo. Eliges cuál ver con un clic y puedes pedir control remoto con permiso de la otra persona.",
         },
         "icons": {"color": "color.png", "outline": "outline.png"},
         "accentColor": "#0B3D91",
         "staticTabs": [{
-            "entityId": "prueba-captura",
-            "name": "Prueba",
+            "entityId": "pantallas",
+            "name": "Pantallas",
             "contentUrl": base + "index.html",
             "websiteUrl": base + "index.html",
             "scopes": ["personal"],
@@ -85,7 +85,7 @@ def main():
     SALIDA.mkdir(exist_ok=True)
     iconos()
     (SALIDA / "manifest.json").write_text(json.dumps(manifiesto(base), indent=2, ensure_ascii=False), encoding="utf-8")
-    zip_ruta = AQUI / "prueba-captura-teams.zip"
+    zip_ruta = AQUI / "pantallas-teams.zip"
     with zipfile.ZipFile(zip_ruta, "w", zipfile.ZIP_DEFLATED) as z:
         for nombre in ("manifest.json", "color.png", "outline.png"):
             z.write(SALIDA / nombre, nombre)

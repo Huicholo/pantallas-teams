@@ -127,6 +127,7 @@
     min-height: 48px;
   }
   #principalNombre { font-weight: 600; margin-right: auto; }
+  #txtSinControl { font-size: 13px; color: var(--gris); }
   #escenario { flex: 1; position: relative; background: var(--fondo-video); min-height: 200px; }
   #escenario video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   #capaControl {
@@ -215,6 +216,7 @@
     <section id="principal">
       <div id="principalBarra">
         <span id="principalNombre">Nadie está compartiendo</span>
+        <span id="txtSinControl" class="oculto"></span>
         <button id="btnPedir" class="oculto">Pedir control</button>
         <button id="btnSoltar" class="rojo oculto">Soltar control</button>
       </div>
@@ -340,7 +342,7 @@ function intentarSerHost() {
     r.on('connection', c => {
       st.rosterConns[c.peer] = c;
       c.on('data', m => {
-        if (m.t === 'estado') { st.rosterLista[c.peer] = { nombre: String(m.nombre).slice(0, 40), compartiendo: !!m.compartiendo, controlable: !!m.controlable }; difundirLista(); }
+        if (m.t === 'estado') { st.rosterLista[c.peer] = { nombre: String(m.nombre).slice(0, 40), compartiendo: !!m.compartiendo, controlable: !!m.controlable, motivo: String(m.motivo || '').slice(0, 60) }; difundirLista(); }
       });
       c.on('close', () => { delete st.rosterConns[c.peer]; delete st.rosterLista[c.peer]; difundirLista(); });
     });
@@ -373,7 +375,8 @@ function conectarHost() {
 
 function enviarEstado() {
   const controlable = !!(st.miStream && (DEMO || (st.agente && st.miSuperficie === 'monitor')));
-  if (st.hostConn?.open) st.hostConn.send({ t: 'estado', nombre: st.nombre, compartiendo: !!st.miStream, controlable });
+  const motivo = controlable ? '' : (!st.agente ? 'no tiene el agente abierto' : 'no compartió su pantalla completa');
+  if (st.hostConn?.open) st.hostConn.send({ t: 'estado', nombre: st.nombre, compartiendo: !!st.miStream, controlable, motivo });
 }
 
 /* ---------- Conexiones directas ---------- */
@@ -517,7 +520,10 @@ function pintar() {
 
   const esOtro = elegida && elegida.id !== st.peer.id;
   const controlo = esOtro && st.controlando === elegida.id;
-  $('btnPedir').classList.toggle('oculto', !esOtro || controlo || !st.lista[elegida.id]?.controlable);
+  const info = esOtro ? st.lista[elegida.id] : null;
+  $('btnPedir').classList.toggle('oculto', !esOtro || controlo || !info?.controlable);
+  $('txtSinControl').classList.toggle('oculto', !esOtro || controlo || !!info?.controlable);
+  if (esOtro && !info?.controlable) $('txtSinControl').textContent = `Sin control: ${info?.nombre || 'esta persona'} ${info?.motivo || 'no tiene el agente abierto'}`;
   $('btnSoltar').classList.toggle('oculto', !controlo);
   $('capaControl').classList.toggle('oculto', !controlo);
 

@@ -43,7 +43,7 @@ def manifiesto(base):
     return {
         "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
         "manifestVersion": "1.17",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "id": APP_ID,
         "developer": {
             "name": "Prueba interna",

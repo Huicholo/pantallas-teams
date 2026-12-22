@@ -271,6 +271,42 @@
   #listaGente > div { padding: 3px 0; display: flex; justify-content: space-between; gap: 8px; }
   #gente small { color: var(--gris); }
 
+  /* Mano, presentador, reloj, notas */
+  .mano { box-shadow: 0 0 0 3px #fdd835 inset; animation: brillo 1.2s ease-in-out infinite alternate; }
+  .celda.mano { border-color: #fdd835; }
+  .mini.mano { border-color: #fdd835; }
+  @keyframes brillo { from { box-shadow: 0 0 0 2px #fdd835 inset; } to { box-shadow: 0 0 0 6px rgba(253, 216, 53, .55) inset; } }
+  .etiqueta { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: #fdd835; color: #3d3000; margin-left: 4px; }
+  .etiqueta.pres { background: var(--azul-2); color: #fff; }
+  .celda .etiqueta { position: absolute; right: 8px; bottom: 8px; left: auto; margin: 0; }
+  header #btnMano.activo { background: #fdd835; color: #3d3000; }
+  #btnPresentar.activo { background: var(--mal); }
+  #txtReloj {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    font-size: 15px;
+    background: rgba(255,255,255,.16);
+    padding: 5px 10px;
+    border-radius: 8px;
+  }
+  #txtReloj.fin { background: #fdd835; color: #3d3000; }
+  #selCalidad { font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 0; background: rgba(255,255,255,.16); color: #fff; }
+  #selCalidad option { color: var(--texto); }
+  #panelTaller input { width: 70px; padding: 6px 8px; font-size: 14px; }
+  #btnCaptura { padding: 6px 9px; display: flex; }
+  #notas { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  #notas div {
+    background: var(--texto);
+    color: #fff;
+    font-size: 14px;
+    padding: 9px 14px;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .25);
+    max-width: 360px;
+    transition: opacity .4s;
+  }
+  #capaControl.soltando { box-shadow: inset 0 0 0 4px #fdd835; }
+
   @media (max-width: 700px) {
     main { flex-direction: column; }
     #lateral { width: 100%; flex-direction: row; overflow-x: auto; }
@@ -293,11 +329,40 @@
 <section id="sala" class="oculto">
   <header>
     <span class="titulo">Sala <span id="txtSala"></span></span>
+    <span id="txtReloj" class="oculto" title="Temporizador del taller"></span>
     <span class="dato oculto" id="txtAgente"><span class="punto on"></span>Control listo</span>
     <button class="claro" id="btnActivar">Activar control</button>
     <button class="claro" id="btnInvitar">Invitar</button>
+    <button class="claro" id="btnTaller">Taller</button>
+    <button class="claro" id="btnMano">Levantar la mano</button>
+    <select id="selCalidad" class="oculto" title="Calidad de tu pantalla">
+      <option value="nitidez">Nitidez (texto, Excel)</option>
+      <option value="equilibrio">Equilibrio</option>
+      <option value="fluidez">Fluidez (video)</option>
+    </select>
     <button id="btnCompartir">Compartir pantalla</button>
   </header>
+
+  <div id="panelTaller" class="aviso info oculto">
+    <span>Taller</span>
+    <button id="btnPedirTodos">Pedir que todos compartan</button>
+    <button class="claro" data-min="5">5 min</button>
+    <button class="claro" data-min="10">10 min</button>
+    <button class="claro" data-min="15">15 min</button>
+    <input id="inMinutos" type="number" min="1" max="180" placeholder="min" title="Otro tiempo en minutos">
+    <button class="claro" id="btnRelojOtro">Iniciar</button>
+    <button class="rojo oculto" id="btnRelojParar">Detener tiempo</button>
+    <button class="claro" id="btnTallerCerrar">Cerrar</button>
+  </div>
+  <div id="avisoPide" class="aviso oculto">
+    <span id="txtPide"></span>
+    <button id="btnPideSi">Compartir</button>
+    <button class="claro" id="btnPideNo">Ahora no</button>
+  </div>
+  <div id="avisoSeguir" class="aviso info oculto">
+    <span id="txtSeguir"></span>
+    <button class="claro" id="btnSeguir"></button>
+  </div>
 
   <div id="panelInvitar" class="aviso info oculto">
     <span>Invita a otros a la sala <b id="txtSalaInv"></b></span>
@@ -335,6 +400,9 @@
         <span id="txtSinControl" class="oculto"></span>
         <button id="btnPedir" class="oculto">Pedir control</button>
         <button id="btnSoltar" class="rojo oculto">Soltar control</button>
+        <button id="btnArchivo" class="claro oculto" title="También puedes arrastrar un archivo sobre la pantalla">Enviar archivo</button>
+        <input id="inArchivo" type="file" class="oculto">
+        <button id="btnPresentar" class="oculto" title="Todos ven lo que tú ves">Presentar</button>
         <span id="selVista" class="vistas oculto">
           <button id="vistaUna" class="activa" title="Una pantalla en grande">Una</button>
           <button id="vistaMosaico" title="Todas las pantallas a la vez">Mosaico</button>
@@ -348,6 +416,7 @@
           <option value="columna">Todas en una columna</option>
           <option value="destacada">Una destacada</option>
         </select>
+        <button id="btnCaptura" class="claro oculto" title="Guardar imagen con anotaciones"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2 5.5h2.5L6 3.5h4l1.5 2H14v7.5H2z"/><circle cx="8" cy="9" r="2.4"/></svg></button>
         <button id="btnCompleta" class="claro" title="Pantalla completa">⛶</button>
       </div>
       <div id="escenario">
@@ -357,6 +426,7 @@
         <div id="capaControl" tabindex="0" class="oculto"></div>
         <div id="herramientas" class="oculto">
           <button data-h="puntero" class="activa" title="Puntero (sin dibujar)"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2l9 6-4 1.2L11 14l-1.8.9-2-4.4L4 13z" fill="currentColor"/></svg></button>
+          <button data-h="laser" title="Puntero láser"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="5" r="2.2" fill="currentColor"/><path d="M2.5 13.5l5-5" opacity=".5"/></svg></button>
           <button data-h="lapiz" title="Lápiz"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l.8-3.2L11 2.6l2.4 2.4-7.2 7.2z"/></svg></button>
           <button data-h="marcador" title="Resaltador"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12.5h11" stroke-width="4" opacity=".55"/><path d="M6 9l5-5 2 2-5 5H6z"/></svg></button>
           <button data-h="linea" title="Línea"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13L13 3"/></svg></button>
@@ -389,6 +459,7 @@
     </aside>
   </main>
 </section>
+<div id="notas"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -422,7 +493,16 @@ const st = {
   cursores: {},          // id -> { p, x, y, t }
   anot: {},              // pantalla -> { idTrazo: trazo }
   herr: 'puntero',
-  colorAnot: '#e53935'
+  colorAnot: '#e53935',
+  laser: {},             // id -> [{p, x, y, t}]
+  mano: false,
+  manos: new Set(),      // quién tenía la mano levantada (para avisar)
+  presento: false,       // yo presento: todos siguen mi vista
+  presDesde: 0,
+  presId: null,          // quién presenta ahora
+  seguir: true,          // sigo al presentador
+  reloj: null,           // { fin, desde } si yo inicié el temporizador
+  calidad: localStorage.getItem('pmt-calidad') || 'nitidez'
 };
 
 /* ---------- Utilidades ---------- */
@@ -436,6 +516,12 @@ function error(texto) {
   $('avisoError').classList.toggle('oculto', !texto);
 }
 function linkSala() { return location.href.split('?')[0] + '?sala=' + st.sala; }
+function notificar(texto, ms = 4500) {
+  const d = document.createElement('div');
+  d.textContent = texto;
+  $('notas').appendChild(d);
+  setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 450); }, ms);
+}
 
 /* ---------- Teams ---------- */
 async function iniciarTeams() {
@@ -476,7 +562,10 @@ function entrar() {
   $('txtSala').textContent = st.sala;
   iniciarPeer();
   conectarAgente();
-  if (params.get('compartir')) setTimeout(() => $('btnCompartir').click(), 600);
+  if (params.get('compartir')) {
+    const intentar = () => st.peer ? $('btnCompartir').click() : setTimeout(intentar, 300);
+    setTimeout(intentar, 600);
+  }
 }
 
 /* ---------- Conexión a la sala ---------- */
@@ -506,7 +595,7 @@ function intentarSerHost() {
     r.on('connection', c => {
       st.rosterConns[c.peer] = c;
       c.on('data', m => {
-        if (m.t === 'estado') { st.rosterLista[c.peer] = { nombre: String(m.nombre).slice(0, 40), compartiendo: !!m.compartiendo, controlable: !!m.controlable, motivo: String(m.motivo || '').slice(0, 60) }; difundirLista(); }
+        if (m.t === 'estado') { st.rosterLista[c.peer] = limpiarEstado(m); difundirLista(); }
       });
       c.on('close', () => { delete st.rosterConns[c.peer]; delete st.rosterLista[c.peer]; difundirLista(); });
     });
@@ -517,6 +606,20 @@ function intentarSerHost() {
     if (e.type === 'unavailable-id') conectarHost();
     else setTimeout(intentarSerHost, 2000);
   });
+}
+
+function limpiarEstado(m) {
+  const pr = m.presenta && typeof m.presenta === 'object' ? m.presenta : null;
+  const rj = m.reloj && typeof m.reloj === 'object' && Number.isFinite(+m.reloj.fin) ? m.reloj : null;
+  return {
+    nombre: String(m.nombre).slice(0, 40),
+    compartiendo: !!m.compartiendo,
+    controlable: !!m.controlable,
+    motivo: String(m.motivo || '').slice(0, 60),
+    mano: !!m.mano,
+    presenta: pr ? { p: typeof pr.p === 'string' ? pr.p.slice(0, 80) : null, v: pr.v === 'mosaico' ? 'mosaico' : 'una', desde: +pr.desde || 0 } : null,
+    reloj: rj ? { fin: +rj.fin, desde: +rj.desde || 0 } : null
+  };
 }
 
 function difundirLista() {
@@ -540,7 +643,8 @@ function conectarHost() {
 function enviarEstado() {
   const controlable = !!(st.miStream && (DEMO || (st.agente && st.miSuperficie === 'monitor')));
   const motivo = controlable ? '' : (!st.agente ? 'no tiene el agente abierto' : 'no compartió su pantalla completa');
-  if (st.hostConn?.open) st.hostConn.send({ t: 'estado', nombre: st.nombre, compartiendo: !!st.miStream, controlable, motivo });
+  const presenta = st.presento ? { p: st.principal, v: st.vista, desde: st.presDesde } : null;
+  if (st.hostConn?.open) st.hostConn.send({ t: 'estado', nombre: st.nombre, compartiendo: !!st.miStream, controlable, motivo, mano: st.mano, presenta, reloj: st.reloj });
 }
 
 /* ---------- Conexiones directas ---------- */
@@ -560,12 +664,14 @@ function enviar(id, msg) {
 }
 
 function mensajeDirecto(de, m) {
+  if (/^(cursor|anot|anot-borrar|anot-todo|laser)$/.test(m.t)) setTimeout(enviarEscena, 0);
   switch (m.t) {
     case 'ver':
       if (st.miStream && !st.salientes[de]) {
         const call = st.peer.call(de, st.miStream);
         st.salientes[de] = call;
-        call.on('close', () => delete st.salientes[de]);
+        call.on('close', () => { delete st.salientes[de]; ajustarEnvio(); });
+        setTimeout(ajustarEnvio, 1500);
       }
       if (st.miStream) enviar(de, { t: 'anot-todo', p: st.peer.id, trazos: st.anot[st.peer.id] || {} });
       break;
@@ -603,7 +709,31 @@ function mensajeDirecto(de, m) {
       else if (st.controlando === de) terminarControlando(false);
       break;
     case 'in':
-      if (st.controlador === de && st.agente?.readyState === 1) st.agente.send(JSON.stringify(m.e));
+      if (st.controlador === de && !DEMO && st.agente?.readyState === 1 && m.e && typeof m.e === 'object') st.agente.send(JSON.stringify(m.e));
+      break;
+    case 'laser':
+      if (typeof m.p === 'string' && Number.isFinite(+m.x) && Number.isFinite(+m.y)) agregarLaser(de, m.p, +m.x, +m.y);
+      break;
+    case 'pideCompartir':
+      if (!st.miStream) {
+        $('txtPide').textContent = `${nombreDe(de)} pide que compartas tu pantalla.`;
+        $('avisoPide').classList.remove('oculto');
+      }
+      break;
+    case 'archivo':
+      if (st.controlador === de) recibirTrozo(de, m);
+      break;
+    case 'archivoOk':
+      notificar(`${String(m.nombre).slice(0, 80)} llegó a la computadora de ${nombreDe(de)} (en Descargas).`);
+      break;
+    case 'clip':
+      if (st.controlando === de && typeof m.s === 'string' && m.s.length <= 100000) {
+        ultimoClip = m.s;
+        navigator.clipboard?.writeText(m.s).then(
+          () => notificar(`Copiado de la pantalla de ${nombreDe(de)}. Ya lo puedes pegar aquí.`, 2500),
+          () => {}
+        );
+      }
       break;
   }
 }
@@ -629,7 +759,42 @@ function actualizarLista(lista) {
   }
   for (const id of Object.keys(st.cursores)) if (!lista[id]) delete st.cursores[id];
   if (st.controlando && !lista[st.controlando]?.controlable) terminarControlando(false);
+
+  // Manos levantadas: avisar solo cuando alguien la levanta
+  const manos = new Set(Object.keys(lista).filter(id => lista[id].mano));
+  for (const id of manos) if (!st.manos.has(id) && id !== st.peer.id) notificar(`${nombreDe(id)} levantó la mano.`);
+  st.manos = manos;
+
+  // Presentador: gana quien empezó al último
+  const pres = presentador();
+  if (st.presento && pres && pres.id !== st.peer.id) {
+    st.presento = false;
+    notificar(`${nombreDe(pres.id)} tomó la presentación.`);
+    enviarEstado();
+  }
+  const nuevoPres = pres && pres.id !== st.peer.id ? pres.id : null;
+  if (nuevoPres !== st.presId) {
+    st.presId = nuevoPres;
+    st.seguir = true;
+    if (nuevoPres) notificar(`${nombreDe(nuevoPres)} está presentando. Ves lo mismo que ve.`);
+  }
   pintar();
+}
+
+function presentador() {
+  let mejor = null;
+  for (const [id, p] of Object.entries(st.lista)) {
+    if (p.presenta && (!mejor || p.presenta.desde > mejor.desde)) mejor = { id, ...p.presenta };
+  }
+  return mejor;
+}
+
+function relojActivo() {
+  let mejor = null;
+  for (const [id, p] of Object.entries(st.lista)) {
+    if (p.reloj && (!mejor || p.reloj.desde > mejor.desde)) mejor = { id, ...p.reloj };
+  }
+  return mejor;
 }
 
 function recibirLlamada(call) {
@@ -664,8 +829,15 @@ function pantallas() {
 /* ---------- Pintar ---------- */
 const videosMini = {};
 
+let ultimaVistaEnviada = '';
 function pintar() {
   const todas = pantallas();
+  // Seguir al presentador (si no lo dejé de seguir y no estoy controlando a alguien)
+  const pres = st.presId ? st.lista[st.presId]?.presenta : null;
+  if (pres && st.seguir && !st.controlando) {
+    if (pres.p && todas.some(p => p.id === pres.p)) st.principal = pres.p;
+    st.vista = pres.v;
+  }
   if (!st.principal || !todas.some(p => p.id === st.principal)) {
     st.principal = (todas.find(p => p.id !== st.peer?.id) || todas[0])?.id || null;
   }
@@ -691,6 +863,7 @@ function pintar() {
     el.querySelector('span').textContent = nombreDe(p.id);
     el.querySelector('small').textContent = p.id === st.peer.id ? 'tu pantalla' : (st.lista[p.id]?.controlable ? 'control' : '');
     el.classList.toggle('elegida', p.id === st.principal);
+    el.classList.toggle('mano', !!st.lista[p.id]?.mano);
   }
 
   // Vista grande
@@ -744,6 +917,8 @@ function pintar() {
     const d = document.createElement('div');
     const n = document.createElement('span');
     n.textContent = id === st.peer?.id ? `${p.nombre} (tú)` : p.nombre;
+    if (p.mano) n.insertAdjacentHTML('beforeend', '<span class="etiqueta">mano</span>');
+    if (p.presenta) n.insertAdjacentHTML('beforeend', '<span class="etiqueta pres">presenta</span>');
     const s = document.createElement('small');
     s.textContent = p.compartiendo ? 'compartiendo' : '';
     d.append(n, s);
@@ -752,6 +927,32 @@ function pintar() {
 
   $('btnCompartir').textContent = st.miStream ? 'Dejar de compartir' : 'Compartir pantalla';
   $('btnCompartir').classList.toggle('activo', !!st.miStream);
+  $('selCalidad').classList.toggle('oculto', !st.miStream);
+  $('selCalidad').value = st.calidad;
+  $('btnMano').textContent = st.mano ? 'Bajar la mano' : 'Levantar la mano';
+  $('btnMano').classList.toggle('activo', st.mano);
+  $('btnArchivo').classList.toggle('oculto', !controlo);
+  $('btnCaptura').classList.toggle('oculto', !elegida);
+  $('btnPresentar').classList.toggle('oculto', !elegida);
+  $('btnPresentar').textContent = st.presento ? 'Dejar de presentar' : (st.presId ? 'Tomar la presentación' : 'Presentar');
+  $('btnPresentar').classList.toggle('activo', st.presento);
+
+  // Aviso de seguimiento
+  const presNombre = st.presId ? nombreDe(st.presId) : '';
+  $('avisoSeguir').classList.toggle('oculto', !st.presId);
+  if (st.presId) {
+    $('txtSeguir').textContent = st.seguir ? `${presNombre} está presentando: ves lo mismo que ve.` : `${presNombre} está presentando. Estás viendo por tu cuenta.`;
+    $('btnSeguir').textContent = st.seguir ? 'Ver por mi cuenta' : 'Volver a seguir';
+  }
+
+  // Si presento, aviso a todos cuando cambia lo que veo
+  const clave = st.presento ? `${st.principal}|${st.vista}` : '';
+  if (clave !== ultimaVistaEnviada) { ultimaVistaEnviada = clave; if (st.presento) enviarEstado(); }
+}
+
+// Acción del usuario sobre la vista: si sigo a alguien, dejo de seguirlo
+function accionManual() {
+  if (st.presId && st.seguir) st.seguir = false;
 }
 
 const videosMosaico = {};
@@ -802,10 +1003,16 @@ function pintarMosaico(todas) {
     const v = el.querySelector('video');
     if (v.srcObject !== p.stream) { v.srcObject = p.stream; v.play().catch(() => {}); }
     el.querySelector('span').textContent = p.id === st.peer.id ? 'Tu pantalla' : nombreDe(p.id);
+    const mano = !!st.lista[p.id]?.mano;
+    el.classList.toggle('mano', mano);
+    let et = el.querySelector('.etiqueta');
+    if (mano && !et) { et = document.createElement('b'); et.className = 'etiqueta'; et.textContent = 'mano levantada'; el.appendChild(et); }
+    if (!mano && et) et.remove();
   }
 }
 
 function cambiarVista(vista) {
+  accionManual();
   if (vista === 'mosaico' && st.controlando) terminarControlando(true);
   st.vista = vista;
   pintar();
@@ -859,6 +1066,7 @@ document.addEventListener('keydown', ev => {
 });
 
 function cambiarPrincipal(id) {
+  accionManual();
   if (st.controlando && st.controlando !== id) terminarControlando(true);
   st.principal = id;
   st.vista = 'una';
@@ -890,18 +1098,21 @@ function streamDemo() {
 
 $('btnCompartir').onclick = async () => {
   if (st.miStream) return dejarDeCompartir();
+  if (!st.peer) return error('Todavía conectando con la sala, intenta en un momento.');
   const inicio = performance.now();
   try {
     let s;
     if (DEMO) { s = streamDemo(); st.miSuperficie = 'monitor'; }
     else {
       if (!navigator.mediaDevices?.getDisplayMedia) throw Object.assign(new Error('sin soporte'), { name: 'NoSoportado' });
-      s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+      s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } }, audio: false });
       const ajustes = s.getVideoTracks()[0].getSettings();
       st.miSuperficie = ajustes.displaySurface || 'monitor';
       if (st.agente?.readyState === 1) st.agente.send(JSON.stringify({ t: 'pantalla', w: ajustes.width, h: ajustes.height }));
     }
     st.miStream = s;
+    $('avisoPide').classList.add('oculto');
+    aplicarCalidad();
     if (!DEMO && !st.agente) $('panelAgente').classList.remove('oculto');
     s.getVideoTracks()[0].onended = dejarDeCompartir;
     if (!DEMO && st.miSuperficie !== 'monitor') error('Para que te puedan controlar, comparte la pantalla completa, no una ventana o pestaña.');
@@ -917,6 +1128,7 @@ $('btnCompartir').onclick = async () => {
 
 function dejarDeCompartir() {
   delete st.anot[st.peer.id];
+  enviarAlAgente({ t: 'escena', vacia: true });
   if (st.controlador) terminarControlado();
   st.miStream?.getTracks().forEach(t => t.stop());
   st.miStream = null;
@@ -981,12 +1193,20 @@ function conectarAgente() {
   try { ws = new WebSocket(`ws://127.0.0.1:${PUERTO_AGENTE}`); } catch { return setTimeout(conectarAgente, 4000); }
   ws.onopen = () => {
     st.agente = ws;
+    ultimaEscena = '';
     mostrarAgente(true);
     if (st.miStream && !DEMO) {
       const a = st.miStream.getVideoTracks()[0].getSettings();
       ws.send(JSON.stringify({ t: 'pantalla', w: a.width, h: a.height }));
     }
     enviarEstado();
+  };
+  ws.onmessage = ev => {
+    let m;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === 'portapapeles' && st.controlador && typeof m.s === 'string') enviar(st.controlador, { t: 'clip', s: m.s.slice(0, 100000) });
+    else if (m.t === 'archivoListo') archivoGuardado(m.id, String(m.nombre || ''));
+    else if (m.t === 'archivoError') notificar('No se pudo guardar un archivo: ' + String(m.motivo || '').slice(0, 80));
   };
   ws.onclose = () => {
     const habia = st.agente === ws;
@@ -1051,8 +1271,22 @@ function terminarControlando(avisar) {
   pintar();
 }
 
+// Todo pasa por una cola para que el portapapeles llegue antes que el Ctrl+V
+let colaInput = Promise.resolve();
+let ultimoClip = null;
 function enviarInput(e) {
-  if (st.controlando) enviar(st.controlando, { t: 'in', e });
+  colaInput = colaInput.then(() => { if (st.controlando) enviar(st.controlando, { t: 'in', e }); });
+}
+function enviarPortapapeles() {
+  colaInput = colaInput.then(async () => {
+    try {
+      const s = await Promise.race([navigator.clipboard.readText(), new Promise((_, r) => setTimeout(r, 1500))]);
+      if (st.controlando && s && s !== ultimoClip && s.length <= 100000) {
+        ultimoClip = s;
+        enviar(st.controlando, { t: 'in', e: { t: 'portapapeles', s } });
+      }
+    } catch {}
+  });
 }
 
 // Convierte la posición del mouse a coordenadas 0..1 de la imagen (sin las barras negras)
@@ -1097,6 +1331,7 @@ capa.addEventListener('keydown', ev => {
   ev.preventDefault();
   if (ev.key === 'Dead' || ev.key === 'Unidentified') return;
   const atajo = ev.ctrlKey || ev.altKey || ev.metaKey;
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'v' && !ev.repeat) enviarPortapapeles();
   if (ev.key.length === 1 && !atajo) enviarInput({ t: 'texto', s: ev.key });
   else enviarInput({ t: 'tecla', k: ev.key, abajo: true });
 });
@@ -1204,6 +1439,7 @@ document.querySelectorAll('#herramientas [data-c]').forEach(b => b.onclick = () 
 function elegirHerramienta(h) {
   st.herr = h;
   document.querySelectorAll('#herramientas [data-h]').forEach(x => x.classList.toggle('activa', x.dataset.h === h));
+  $('capaDibujo').style.cursor = h === 'laser' ? 'none' : '';
   pintar();
 }
 
@@ -1213,7 +1449,7 @@ capaDib.addEventListener('pointerdown', ev => {
   if (!st.principal || ev.button !== 0) return;
   const p = st.principal;
   const pos = normalizar($('videoGrande'), ev);
-  if (!dentro(pos) || st.herr === 'texto') return;
+  if (!dentro(pos) || st.herr === 'texto' || st.herr === 'laser') return;
   ev.preventDefault();
   capaDib.setPointerCapture(ev.pointerId);
   if (st.herr === 'borrador') { actual = { p, borrando: true }; return borrarCerca(p, pos); }
@@ -1222,7 +1458,19 @@ capaDib.addEventListener('pointerdown', ev => {
   trazosDe(p)[tr.id] = tr;
   actual = { p, tr };
 });
+let ultimoLaser = 0;
 capaDib.addEventListener('pointermove', ev => {
+  if (st.herr === 'laser' && st.principal) {
+    const pos = normalizar($('videoGrande'), ev);
+    if (!dentro(pos)) return;
+    agregarLaser(st.peer.id, st.principal, pos.x, pos.y);
+    const ahora = performance.now();
+    if (ahora - ultimoLaser > 30) {
+      ultimoLaser = ahora;
+      enviarATodos({ t: 'laser', p: st.principal, x: r4(pos.x), y: r4(pos.y) });
+    }
+    return;
+  }
   if (!actual) return;
   const v = normalizar($('videoGrande'), ev);
   const pos = { x: Math.min(1, Math.max(0, v.x)), y: Math.min(1, Math.max(0, v.y)) };
@@ -1425,15 +1673,332 @@ function pintarCapa(cv, video, p) {
   if (!p || !video.videoWidth || !r.width) return;
   const c = rectContenido(video, r.width, r.height);
   dibujarTrazos(g, c, st.anot[p] || {});
+  dibujarLaser(g, c, p);
   dibujarCursores(g, c, p);
 }
+
+/* ---------- Puntero láser ---------- */
+const VIDA_LASER = 900;
+function agregarLaser(de, p, x, y) {
+  const lista = st.laser[de] || (st.laser[de] = []);
+  lista.push({ p, x, y, t: Date.now() });
+  if (lista.length > 60) lista.shift();
+}
+function puntosLaser(p) {
+  const ahora = Date.now(), res = [];
+  for (const [id, lista] of Object.entries(st.laser)) {
+    const vivos = lista.filter(q => ahora - q.t < VIDA_LASER);
+    if (!vivos.length) { delete st.laser[id]; continue; }
+    st.laser[id] = vivos;
+    const mios = vivos.filter(q => q.p === p);
+    if (mios.length) res.push(mios.map(q => ({ x: q.x, y: q.y, a: (ahora - q.t) / VIDA_LASER })));
+  }
+  return res;
+}
+function dibujarLaser(g, c, p) {
+  for (const rastro of puntosLaser(p)) {
+    g.save();
+    g.lineCap = 'round';
+    for (let i = 1; i < rastro.length; i++) {
+      const a = rastro[i - 1], b = rastro[i];
+      g.strokeStyle = `rgba(255, 23, 68, ${0.85 * (1 - b.a)})`;
+      g.lineWidth = Math.max(2, c.h * 0.008) * (1 - b.a * 0.7);
+      g.beginPath();
+      g.moveTo(c.x + a.x * c.w, c.y + a.y * c.h);
+      g.lineTo(c.x + b.x * c.w, c.y + b.y * c.h);
+      g.stroke();
+    }
+    const u = rastro[rastro.length - 1];
+    if (u.a < 0.35) {
+      const r = Math.max(5, c.h * 0.009);
+      g.shadowColor = '#ff1744';
+      g.shadowBlur = 14;
+      g.fillStyle = '#ff1744';
+      g.beginPath();
+      g.arc(c.x + u.x * c.w, c.y + u.y * c.h, r, 0, Math.PI * 2);
+      g.fill();
+      g.shadowBlur = 0;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 1.5;
+      g.stroke();
+    }
+    g.restore();
+  }
+}
+
+/* ---------- Anotaciones sobre el escritorio real (agente) ---------- */
+function enviarAlAgente(m) {
+  if (st.agente?.readyState === 1) st.agente.send(JSON.stringify(m));
+}
+// Se llama por eventos (mensajes, trazos) y no solo desde el bucle de dibujo: con la pestaña
+// en segundo plano el navegador pausa ese bucle, y es justo cuando quien comparte está en otra app.
+let ultimaEscena = '', ultimoEnvioEscena = 0, escenaProgramada = null;
+function enviarEscena() {
+  if (!st.agente || !st.miStream || DEMO || st.miSuperficie !== 'monitor') return;
+  const ahora = performance.now();
+  if (ahora - ultimoEnvioEscena < 60) {
+    if (!escenaProgramada) escenaProgramada = setTimeout(() => { escenaProgramada = null; enviarEscena(); }, 70);
+    return;
+  }
+  const yo = st.peer.id;
+  const trazos = Object.values(st.anot[yo] || {}).map(({ h, c, pts, s }) => ({ h, c, pts, s }));
+  const ahoraMs = Date.now();
+  const cursores = Object.entries(st.cursores)
+    .filter(([id, cur]) => cur.p === yo && id !== yo && ahoraMs - cur.t < 5000 && st.lista[id])
+    .map(([id, cur]) => ({ n: st.lista[id].nombre, c: colorDe(id), x: cur.x, y: cur.y }));
+  const laser = puntosLaser(yo).map(r => r.map(q => [r4(q.x), r4(q.y), Math.round(q.a * 100) / 100]));
+  const json = JSON.stringify({ t: 'escena', trazos, cursores, laser });
+  ultimoEnvioEscena = ahora;
+  if (json === ultimaEscena) return;
+  ultimaEscena = json;
+  st.agente.send(json);
+}
+setInterval(enviarEscena, 300);
+
 function bucle() {
   if (st.peer) {
     const mosaico = st.vista === 'mosaico' && pantallas().length > 1;
     pintarCapa($('lienzo'), $('videoGrande'), mosaico ? null : st.principal);
     if (mosaico) for (const [id, el] of Object.entries(videosMosaico)) pintarCapa(el.querySelector('canvas'), el.querySelector('video'), id);
+    enviarEscena();
   }
   requestAnimationFrame(bucle);
+}
+
+/* ---------- Presentar ---------- */
+$('btnPresentar').onclick = () => {
+  st.presento = !st.presento;
+  st.presDesde = Date.now();
+  if (st.presento) { st.presId = null; notificar('Presentando: todos ven lo que tú ves.'); }
+  ultimaVistaEnviada = '';
+  enviarEstado();
+  pintar();
+};
+$('btnSeguir').onclick = () => { st.seguir = !st.seguir; pintar(); };
+
+/* ---------- Levantar la mano ---------- */
+$('btnMano').onclick = () => { st.mano = !st.mano; enviarEstado(); pintar(); };
+
+/* ---------- Taller: pedir que compartan y temporizador ---------- */
+$('btnTaller').onclick = () => $('panelTaller').classList.toggle('oculto');
+$('btnTallerCerrar').onclick = () => $('panelTaller').classList.add('oculto');
+$('btnPedirTodos').onclick = () => {
+  const faltan = Object.entries(st.lista).filter(([id, p]) => id !== st.peer.id && !p.compartiendo);
+  faltan.forEach(([id]) => enviar(id, { t: 'pideCompartir' }));
+  notificar(faltan.length ? `Se lo pediste a ${faltan.length === 1 ? '1 persona' : faltan.length + ' personas'}.` : 'Todos ya están compartiendo.');
+};
+$('btnPideSi').onclick = () => { $('avisoPide').classList.add('oculto'); $('btnCompartir').click(); };
+$('btnPideNo').onclick = () => $('avisoPide').classList.add('oculto');
+
+function iniciarReloj(min) {
+  if (!(min > 0 && min <= 180)) return;
+  st.reloj = { fin: Date.now() + min * 60000, desde: Date.now() };
+  enviarEstado();
+  $('panelTaller').classList.add('oculto');
+}
+document.querySelectorAll('#panelTaller [data-min]').forEach(b => b.onclick = () => iniciarReloj(+b.dataset.min));
+$('btnRelojOtro').onclick = () => iniciarReloj(+$('inMinutos').value);
+$('btnRelojParar').onclick = () => { st.reloj = null; enviarEstado(); };
+
+let relojAvisado = 0;
+setInterval(() => {
+  const r = st.peer ? relojActivo() : null;
+  const el = $('txtReloj');
+  $('btnRelojParar').classList.toggle('oculto', !st.reloj);
+  if (!r) { el.classList.add('oculto'); return; }
+  const resta = r.fin - Date.now();
+  el.classList.remove('oculto');
+  if (resta > 0) {
+    const s = Math.ceil(resta / 1000);
+    el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    el.classList.remove('fin');
+  } else {
+    el.textContent = 'Tiempo';
+    el.classList.add('fin');
+    if (relojAvisado !== r.desde) { relojAvisado = r.desde; notificar('Se acabó el tiempo.'); }
+    // Quien lo inició lo quita solo después de un rato
+    if (st.reloj && st.reloj.desde === r.desde && resta < -20000) { st.reloj = null; enviarEstado(); }
+  }
+}, 500);
+
+/* ---------- Calidad de mi pantalla ---------- */
+const CALIDADES = {
+  nitidez:    { hint: 'text',   fps: 10, pref: 'maintain-resolution', bits: 2500000 },
+  equilibrio: { hint: 'detail', fps: 20, pref: 'balanced',            bits: 2500000 },
+  fluidez:    { hint: 'motion', fps: 30, pref: 'maintain-framerate',  bits: 3500000 }
+};
+$('selCalidad').onchange = ev => {
+  st.calidad = ev.target.value;
+  try { localStorage.setItem('pmt-calidad', st.calidad); } catch {}
+  aplicarCalidad();
+};
+function aplicarCalidad() {
+  const pista = st.miStream?.getVideoTracks()[0];
+  if (!pista) return;
+  const q = CALIDADES[st.calidad] || CALIDADES.nitidez;
+  try { pista.contentHint = q.hint; } catch {}
+  if (!DEMO) pista.applyConstraints({ frameRate: { max: q.fps } }).catch(() => {});
+  ajustarEnvio();
+}
+// Con más espectadores, menos bits por cada uno (todas salen de esta computadora)
+async function ajustarEnvio() {
+  const q = CALIDADES[st.calidad] || CALIDADES.nitidez;
+  const n = Math.max(1, Object.keys(st.salientes).length);
+  const bits = Math.round(Math.max(400000, Math.min(q.bits, 9000000 / n)));
+  const escala = n > 6 ? 2 : n > 3 ? 1.5 : 1;
+  for (const call of Object.values(st.salientes)) {
+    for (const s of call.peerConnection?.getSenders() || []) {
+      if (s.track?.kind !== 'video') continue;
+      try {
+        const p = s.getParameters();
+        if (!p.encodings?.length) continue;
+        p.encodings[0].maxBitrate = bits;
+        p.encodings[0].maxFramerate = q.fps;
+        p.encodings[0].scaleResolutionDownBy = st.calidad === 'nitidez' && n <= 6 ? 1 : escala;
+        p.degradationPreference = q.pref;
+        await s.setParameters(p);
+      } catch {}
+    }
+  }
+}
+
+/* ---------- Captura con anotaciones ---------- */
+function dibujarPantalla(g, video, p, x, y, w, h) {
+  const c = rectContenido(video, w, h);
+  c.x += x; c.y += y;
+  g.drawImage(video, c.x, c.y, c.w, c.h);
+  dibujarTrazos(g, c, st.anot[p] || {});
+  return c;
+}
+$('btnCaptura').onclick = () => {
+  const mosaico = st.vista === 'mosaico' && pantallas().length > 1;
+  const cv = document.createElement('canvas');
+  const g = cv.getContext('2d');
+  let nombre;
+  if (!mosaico) {
+    const v = $('videoGrande');
+    if (!v.videoWidth) return;
+    cv.width = v.videoWidth; cv.height = v.videoHeight;
+    dibujarPantalla(g, v, st.principal, 0, 0, cv.width, cv.height);
+    nombre = st.principal === st.peer.id ? st.nombre : nombreDe(st.principal);
+  } else {
+    const celdas = Object.entries(videosMosaico).filter(([, el]) => el.querySelector('video').videoWidth);
+    const cols = Math.ceil(Math.sqrt(celdas.length)), filas = Math.ceil(celdas.length / cols);
+    const W = 1280, H = 720, M = 8;
+    cv.width = cols * W + (cols + 1) * M; cv.height = filas * H + (filas + 1) * M;
+    g.fillStyle = '#0d1b2e';
+    g.fillRect(0, 0, cv.width, cv.height);
+    celdas.forEach(([id, el], i) => {
+      const x = M + (i % cols) * (W + M), y = M + Math.floor(i / cols) * (H + M);
+      dibujarPantalla(g, el.querySelector('video'), id, x, y, W, H);
+      const t = id === st.peer.id ? st.nombre : nombreDe(id);
+      g.font = '600 34px "Segoe UI", sans-serif';
+      g.fillStyle = 'rgba(11, 61, 145, .85)';
+      g.fillRect(x + 14, y + H - 64, g.measureText(t).width + 32, 50);
+      g.fillStyle = '#fff';
+      g.textBaseline = 'middle';
+      g.fillText(t, x + 30, y + H - 39);
+    });
+    nombre = 'todas';
+  }
+  const hora = new Date().toTimeString().slice(0, 5).replace(':', '');
+  cv.toBlob(async blob => {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pantalla-${nombre.replace(/[^\p{L}\p{N}]+/gu, '-')}-${hora}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    let copiada = false;
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); copiada = true; } catch {}
+    notificar(copiada ? 'Captura guardada y copiada.' : 'Captura guardada.');
+  }, 'image/png');
+};
+
+/* ---------- Enviar archivos a la pantalla que controlo ---------- */
+const TROZO = 64 * 1024, MAX_ARCHIVO = 200 * 1024 * 1024;
+const espera = ms => new Promise(r => setTimeout(r, ms));
+let enviandoArchivo = false;
+async function mandarArchivo(f) {
+  const destino = st.controlando;
+  if (!destino || !f || enviandoArchivo) return;
+  if (f.size > MAX_ARCHIVO) return notificar('El archivo pasa de 200 MB.');
+  enviandoArchivo = true;
+  const btn = $('btnArchivo');
+  const id = aleatorio(10), n = Math.max(1, Math.ceil(f.size / TROZO));
+  try {
+    for (let i = 0; i < n; i++) {
+      if (st.controlando !== destino) throw new Error('se soltó el control');
+      const c = st.conns[destino];
+      if (!c?.open) throw new Error('se cortó la conexión');
+      while ((c.dataChannel?.bufferedAmount || 0) > 2 * 1024 * 1024 || (c.bufferSize || 0) > 20) await espera(40);
+      const datos = await f.slice(i * TROZO, (i + 1) * TROZO).arrayBuffer();
+      c.send({ t: 'archivo', id, nombre: f.name.slice(0, 120), tam: f.size, i, n, datos });
+      btn.textContent = `Enviando ${Math.round((i + 1) / n * 100)}%`;
+    }
+    notificar(`Enviando ${f.name} a ${nombreDe(destino)}...`, 2500);
+  } catch (e) {
+    notificar('No se pudo enviar el archivo: ' + e.message);
+  } finally {
+    enviandoArchivo = false;
+    btn.textContent = 'Enviar archivo';
+  }
+}
+$('btnArchivo').onclick = () => $('inArchivo').click();
+$('inArchivo').onchange = ev => { mandarArchivo(ev.target.files[0]); ev.target.value = ''; };
+capa.addEventListener('dragover', ev => { if (st.controlando && ev.dataTransfer?.types.includes('Files')) { ev.preventDefault(); capa.classList.add('soltando'); } });
+capa.addEventListener('dragleave', () => capa.classList.remove('soltando'));
+capa.addEventListener('drop', ev => {
+  ev.preventDefault();
+  capa.classList.remove('soltando');
+  const f = ev.dataTransfer?.files?.[0];
+  if (f) mandarArchivo(f);
+});
+
+// Quien es controlado: recibe los trozos y los pasa al agente (que guarda en Descargas)
+const entrantes = {};
+function aBase64(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function recibirTrozo(de, m) {
+  const d = m.datos;
+  const u8 = d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : null;
+  const i = +m.i, n = +m.n;
+  if (!u8 || typeof m.id !== 'string' || !(n >= 1) || !(i >= 0 && i < n) || +m.tam > MAX_ARCHIVO) return;
+  const nombre = String(m.nombre || 'archivo').slice(0, 120);
+  if (i === 0) {
+    entrantes[m.id] = { de, nombre, partes: [], total: 0 };
+    notificar(`${nombreDe(de)} te está enviando ${nombre}.`, 3000);
+  }
+  const a = entrantes[m.id];
+  if (!a || a.de !== de) return;
+  a.total += u8.length;
+  if (a.total > MAX_ARCHIVO) { delete entrantes[m.id]; return; }
+  if (st.agente?.readyState === 1 && !DEMO) {
+    st.agente.send(JSON.stringify({ t: 'archivo', id: m.id, nombre, i, n, b64: aBase64(u8) }));
+    if (i === n - 1) a.esperandoAgente = true;
+  } else {
+    a.partes.push(u8.slice());
+    if (i === n - 1) {
+      // Sin agente: el navegador lo descarga
+      const url = URL.createObjectURL(new Blob(a.partes));
+      const el = document.createElement('a');
+      el.href = url; el.download = nombre;
+      document.body.appendChild(el); el.click(); el.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      archivoGuardado(m.id, nombre);
+    }
+  }
+}
+function archivoGuardado(id, nombre) {
+  const a = entrantes[id];
+  delete entrantes[id];
+  notificar(`Recibiste ${nombre} (en Descargas).`);
+  if (a) enviar(a.de, { t: 'archivoOk', nombre });
 }
 requestAnimationFrame(bucle);
 

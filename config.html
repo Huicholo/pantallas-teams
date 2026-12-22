@@ -11,17 +11,17 @@
 </style>
 </head>
 <body>
-<h1>Prueba de captura</h1>
+<h1>Pantallas</h1>
 <p>Da clic en Guardar para agregarla a la reunión.</p>
 <script>
 microsoftTeams.app.initialize().then(() => {
   const base = location.href.replace(/config\.html.*$/, '');
   microsoftTeams.pages.config.registerOnSaveHandler(evento => {
     microsoftTeams.pages.config.setConfig({
-      entityId: 'prueba-captura',
+      entityId: 'pantallas',
       contentUrl: base + 'index.html',
       websiteUrl: base + 'index.html',
-      suggestedDisplayName: 'Prueba de captura'
+      suggestedDisplayName: 'Pantallas'
     }).then(() => evento.notifySuccess());
   });
   microsoftTeams.pages.config.setValidityState(true);

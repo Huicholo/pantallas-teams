@@ -104,6 +104,7 @@
     background: #fff4d6;
     color: #6b4c00;
   }
+  .aviso.info { background: var(--cielo); color: var(--texto); }
   .aviso.control { background: #fde2e0; color: #7a1d14; font-weight: 600; }
   .aviso span { margin-right: auto; }
 
@@ -218,11 +219,24 @@
 <section id="sala" class="oculto">
   <header>
     <span class="titulo">Sala <span id="txtSala"></span></span>
-    <span class="dato" id="txtAgente"><span class="punto"></span>Control: sin agente</span>
-    <button class="claro" id="btnLink">Copiar link</button>
+    <span class="dato oculto" id="txtAgente"><span class="punto on"></span>Control listo</span>
+    <button class="claro" id="btnActivar">Activar control</button>
+    <button class="claro" id="btnInvitar">Invitar</button>
     <button id="btnCompartir">Compartir pantalla</button>
   </header>
 
+  <div id="panelInvitar" class="aviso info oculto">
+    <span>Invita a otros a la sala <b id="txtSalaInv"></b></span>
+    <button id="btnInvTeams">Enviar por Teams</button>
+    <button id="btnInvCorreo">Enviar por correo</button>
+    <button id="btnInvCopiar">Copiar link</button>
+    <button class="claro" id="btnInvCerrar">Cerrar</button>
+  </div>
+  <div id="panelAgente" class="aviso info oculto">
+    <span>Para que otros puedan controlar tu pantalla, abre el agente. No se instala: descárgalo, ábrelo y deja su ventana abierta. Al cerrarla se corta el control.</span>
+    <button id="btnDescargar">Descargar agente</button>
+    <button class="claro" id="btnAgenteCerrar">Cerrar</button>
+  </div>
   <div id="avisoExterno" class="aviso oculto">
     <span>Teams no deja capturar la pantalla aquí. Compártela desde el navegador; aquí la seguirás viendo.</span>
     <button id="btnExterno">Compartir desde el navegador</button>
@@ -667,6 +681,7 @@ $('btnCompartir').onclick = async () => {
       if (st.agente?.readyState === 1) st.agente.send(JSON.stringify({ t: 'pantalla', w: ajustes.width, h: ajustes.height }));
     }
     st.miStream = s;
+    if (!DEMO && !st.agente) $('panelAgente').classList.remove('oculto');
     s.getVideoTracks()[0].onended = dejarDeCompartir;
     if (!DEMO && st.miSuperficie !== 'monitor') error('Para que te puedan controlar, comparte la pantalla completa, no una ventana o pestaña.');
     else error('');
@@ -696,11 +711,47 @@ $('btnExterno').onclick = async () => {
 };
 $('btnCerrarAviso').onclick = () => $('avisoExterno').classList.add('oculto');
 
-$('btnLink').onclick = async () => {
-  try { await navigator.clipboard.writeText(linkSala()); $('btnLink').textContent = 'Copiado'; }
-  catch { prompt('Link de la sala:', linkSala()); }
-  setTimeout(() => $('btnLink').textContent = 'Copiar link', 1500);
+/* ---------- Invitar ---------- */
+const URL_AGENTE = 'https://github.com/Huicholo/pantallas-teams/releases/latest/download/agente-pantallas.exe';
+function textoInvitacion() { return `${st.nombre} te invita a compartir pantallas en la sala ${st.sala}:`; }
+async function abrirExterno(url) {
+  if (st.enTeams) { try { await microsoftTeams.app.openLink(url); return; } catch {} }
+  window.open(url, '_blank', 'noopener');
+}
+$('btnInvitar').onclick = () => {
+  $('txtSalaInv').textContent = st.sala;
+  $('panelInvitar').classList.toggle('oculto');
 };
+$('btnInvCerrar').onclick = () => $('panelInvitar').classList.add('oculto');
+$('btnInvTeams').onclick = async () => {
+  if (st.enTeams && microsoftTeams.sharing?.isSupported?.()) {
+    try {
+      await microsoftTeams.sharing.shareWebContent({ content: [{ type: 'URL', url: linkSala(), message: textoInvitacion(), preview: true }] });
+      return;
+    } catch {}
+  }
+  abrirExterno('https://teams.microsoft.com/share?href=' + encodeURIComponent(linkSala()) + '&msgText=' + encodeURIComponent(textoInvitacion()));
+};
+$('btnInvCorreo').onclick = () => {
+  const asunto = encodeURIComponent('Sala de pantallas ' + st.sala);
+  const cuerpo = encodeURIComponent(textoInvitacion() + '\n\n' + linkSala());
+  abrirExterno(`mailto:?subject=${asunto}&body=${cuerpo}`);
+};
+$('btnInvCopiar').onclick = async () => {
+  try { await navigator.clipboard.writeText(linkSala()); $('btnInvCopiar').textContent = 'Copiado'; }
+  catch { prompt('Link de la sala:', linkSala()); }
+  setTimeout(() => $('btnInvCopiar').textContent = 'Copiar link', 1500);
+};
+
+/* ---------- Activar control ---------- */
+$('btnActivar').onclick = () => $('panelAgente').classList.toggle('oculto');
+$('btnAgenteCerrar').onclick = () => $('panelAgente').classList.add('oculto');
+$('btnDescargar').onclick = () => abrirExterno(URL_AGENTE);
+function mostrarAgente(listo) {
+  $('txtAgente').classList.toggle('oculto', !listo);
+  $('btnActivar').classList.toggle('oculto', listo);
+  if (listo) $('panelAgente').classList.add('oculto');
+}
 
 /* ---------- Agente local (para ser controlado) ---------- */
 function conectarAgente() {
@@ -708,7 +759,7 @@ function conectarAgente() {
   try { ws = new WebSocket(`ws://127.0.0.1:${PUERTO_AGENTE}`); } catch { return setTimeout(conectarAgente, 4000); }
   ws.onopen = () => {
     st.agente = ws;
-    $('txtAgente').innerHTML = '<span class="punto on"></span>Control: agente listo';
+    mostrarAgente(true);
     if (st.miStream && !DEMO) {
       const a = st.miStream.getVideoTracks()[0].getSettings();
       ws.send(JSON.stringify({ t: 'pantalla', w: a.width, h: a.height }));
@@ -718,7 +769,7 @@ function conectarAgente() {
   ws.onclose = () => {
     const habia = st.agente === ws;
     st.agente = null;
-    $('txtAgente').innerHTML = '<span class="punto"></span>Control: sin agente';
+    mostrarAgente(false);
     if (habia) { if (st.controlador) terminarControlado(); enviarEstado(); }
     setTimeout(conectarAgente, 4000);
   };

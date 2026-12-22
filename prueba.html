@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba de captura</title>
+<script src="https://res.cdn.office.net/teams-js/2.60.0/js/MicrosoftTeams.min.js" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --azul: #0b3d91;
+    --azul-2: #1565c0;
+    --cielo: #e8f1fb;
+    --texto: #1b2a41;
+    --gris: #6b7a90;
+    --ok: #1e8e5a;
+    --mal: #c0392b;
+    --aviso: #b7791f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: var(--texto);
+    background: linear-gradient(160deg, #f4f8fd 0%, #e3edf9 100%);
+    min-height: 100vh;
+  }
+  header {
+    background: linear-gradient(120deg, var(--azul) 0%, var(--azul-2) 100%);
+    color: #fff;
+    padding: 16px 20px;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  main { padding: 16px; max-width: 760px; margin: 0 auto; }
+  .tarjeta {
+    background: #fff;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(11, 61, 145, .12);
+  }
+  .fila { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #eef2f7; font-size: 14px; }
+  .fila:last-child { border-bottom: 0; }
+  .fila span:first-child { color: var(--gris); }
+  .fila span:last-child { font-weight: 600; text-align: right; }
+  .ok { color: var(--ok); }
+  .mal { color: var(--mal); }
+  .aviso { color: var(--aviso); }
+  .botones { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit;
+    font-size: 14px;
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 16px;
+    cursor: pointer;
+    background: var(--azul-2);
+    color: #fff;
+  }
+  button:hover { background: var(--azul); }
+  button.secundario { background: var(--cielo); color: var(--azul); }
+  button.secundario:hover { background: #d6e6f8; }
+  button:disabled { opacity: .5; cursor: default; }
+  #resultado { font-size: 15px; font-weight: 600; margin-top: 12px; min-height: 1.2em; }
+  video {
+    width: 100%;
+    border-radius: 8px;
+    background: #0d1b2e;
+    margin-top: 12px;
+    display: none;
+  }
+  textarea {
+    width: 100%;
+    height: 140px;
+    font: 12px Consolas, monospace;
+    border: 1px solid #d5dfeb;
+    border-radius: 8px;
+    padding: 8px;
+    color: var(--texto);
+    resize: vertical;
+  }
+  h2 { font-size: 14px; margin: 0 0 8px; color: var(--azul); }
+</style>
+</head>
+<body>
+<header><h1>Prueba de captura de pantalla</h1></header>
+<main>
+  <section class="tarjeta">
+    <h2>Entorno</h2>
+    <div class="fila"><span>Dentro de Teams</span><span id="enTeams">revisando</span></div>
+    <div class="fila"><span>Cliente</span><span id="cliente">-</span></div>
+    <div class="fila"><span>Superficie</span><span id="superficie">-</span></div>
+    <div class="fila"><span>Navegador</span><span id="navegador">-</span></div>
+    <div class="fila"><span>Permiso de captura en el marco</span><span id="permiso">-</span></div>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Prueba</h2>
+    <div class="botones">
+      <button id="compartir">Compartir pantalla</button>
+      <button id="detener" class="secundario" disabled>Detener</button>
+      <button id="externo" class="secundario">Abrir en navegador</button>
+    </div>
+    <div id="resultado"></div>
+    <video id="vista" autoplay muted playsinline></video>
+  </section>
+
+  <section class="tarjeta">
+    <h2>Diagnóstico</h2>
+    <textarea id="diag" readonly></textarea>
+    <div class="botones" style="margin-top:8px">
+      <button id="copiar" class="secundario">Copiar</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const diag = {
+  fecha: new Date().toISOString(),
+  url: location.href.split('?')[0],
+  modo: new URLSearchParams(location.search).get('externo') ? 'ventana externa' : 'normal',
+  userAgent: navigator.userAgent
+};
+let flujo = null;
+
+function pinta(id, texto, clase) {
+  const el = $(id);
+  el.textContent = texto;
+  el.className = clase || '';
+}
+function actualizaDiag() { $('diag').value = JSON.stringify(diag, null, 2); }
+
+function nombreNavegador() {
+  const ua = navigator.userAgent;
+  if (/Teams\//.test(ua)) return 'Teams (escritorio)';
+  if (/Edg\//.test(ua)) return 'Edge';
+  if (/Chrome\//.test(ua)) return 'Chrome';
+  if (/Safari\//.test(ua)) return 'Safari';
+  if (/Firefox\//.test(ua)) return 'Firefox';
+  return 'otro';
+}
+
+function revisaPermiso() {
+  const pol = document.permissionsPolicy || document.featurePolicy;
+  if (!pol || !pol.allowsFeature) {
+    diag.permisoMarco = 'no se puede consultar';
+    return pinta('permiso', 'no se puede consultar', 'aviso');
+  }
+  const si = pol.allowsFeature('display-capture');
+  diag.permisoMarco = si;
+  pinta('permiso', si ? 'sí' : 'no', si ? 'ok' : 'mal');
+}
+
+async function revisaTeams() {
+  pinta('navegador', nombreNavegador());
+  diag.navegador = nombreNavegador();
+  diag.enIframe = window.self !== window.top;
+  revisaPermiso();
+  diag.getDisplayMediaExiste = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+
+  if (!window.microsoftTeams) {
+    diag.enTeams = false;
+    pinta('enTeams', 'no (SDK no cargó)', 'aviso');
+    return actualizaDiag();
+  }
+  try {
+    await Promise.race([
+      microsoftTeams.app.initialize(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))
+    ]);
+    const ctx = await microsoftTeams.app.getContext();
+    diag.enTeams = true;
+    diag.hostCliente = ctx.app?.host?.clientType;
+    diag.hostNombre = ctx.app?.host?.name;
+    diag.superficie = ctx.page?.frameContext;
+    diag.reunion = !!ctx.meeting?.id;
+    diag.versionSdk = microsoftTeams.version;
+    pinta('enTeams', 'sí', 'ok');
+    pinta('cliente', `${diag.hostNombre || 'Teams'} ${diag.hostCliente || ''}`.trim());
+    pinta('superficie', diag.superficie || '-');
+  } catch (e) {
+    diag.enTeams = false;
+    diag.errorTeams = String(e.message || e);
+    pinta('enTeams', 'no', 'aviso');
+  }
+  actualizaDiag();
+}
+
+$('compartir').onclick = async () => {
+  pinta('resultado', 'Pidiendo permiso...');
+  const inicio = performance.now();
+  try {
+    if (!navigator.mediaDevices?.getDisplayMedia) throw Object.assign(new Error('getDisplayMedia no existe en este entorno'), { name: 'NoSoportado' });
+    flujo = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+    const pista = flujo.getVideoTracks()[0];
+    const ajustes = pista.getSettings();
+    diag.captura = {
+      resultado: 'OK',
+      tipo: ajustes.displaySurface || 'desconocido',
+      resolucion: `${ajustes.width}x${ajustes.height}`,
+      ms: Math.round(performance.now() - inicio)
+    };
+    $('vista').srcObject = flujo;
+    $('vista').style.display = 'block';
+    $('detener').disabled = false;
+    pinta('resultado', `Funciona: capturando ${diag.captura.tipo} a ${diag.captura.resolucion}`, 'ok');
+    pista.onended = detener;
+  } catch (e) {
+    diag.captura = { resultado: 'ERROR', nombre: e.name, mensaje: e.message, ms: Math.round(performance.now() - inicio) };
+    const cancelado = e.name === 'NotAllowedError' && performance.now() - inicio > 1500;
+    pinta('resultado', cancelado
+      ? `Se canceló o se negó el permiso (${e.name}). Vuelve a intentar y elige una pantalla.`
+      : `No funciona aquí: ${e.name}: ${e.message}`, cancelado ? 'aviso' : 'mal');
+  }
+  actualizaDiag();
+};
+
+function detener() {
+  if (flujo) flujo.getTracks().forEach(t => t.stop());
+  flujo = null;
+  $('vista').style.display = 'none';
+  $('detener').disabled = true;
+  pinta('resultado', 'Captura detenida.');
+}
+$('detener').onclick = detener;
+
+$('externo').onclick = async () => {
+  const url = location.href.split('?')[0] + '?externo=1';
+  try {
+    if (diag.enTeams) await microsoftTeams.app.openLink(url);
+    else window.open(url, '_blank');
+  } catch (e) {
+    window.open(url, '_blank');
+  }
+};
+
+$('copiar').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('diag').value);
+    $('copiar').textContent = 'Copiado';
+  } catch {
+    $('diag').select();
+    document.execCommand('copy');
+    $('copiar').textContent = 'Copiado';
+  }
+  setTimeout(() => $('copiar').textContent = 'Copiar', 1500);
+};
+
+revisaTeams();
+</script>
+</body>
+</html>

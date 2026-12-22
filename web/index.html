@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pantallas</title>
+<script src="https://res.cdn.office.net/teams-js/2.60.0/js/MicrosoftTeams.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<style>
+  :root {
+    --azul: #0b3d91;
+    --azul-2: #1565c0;
+    --cielo: #e8f1fb;
+    --texto: #1b2a41;
+    --gris: #6b7a90;
+    --ok: #1e8e5a;
+    --mal: #c0392b;
+    --fondo-video: #0d1b2e;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: var(--texto);
+    background: linear-gradient(160deg, #f4f8fd 0%, #e3edf9 100%);
+    display: flex;
+    flex-direction: column;
+  }
+  button {
+    font: inherit;
+    font-size: 14px;
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+    background: var(--azul-2);
+    color: #fff;
+    white-space: nowrap;
+  }
+  button:hover { background: var(--azul); }
+  button.claro { background: var(--cielo); color: var(--azul); }
+  button.claro:hover { background: #d6e6f8; }
+  button.rojo { background: var(--mal); }
+  button:disabled { opacity: .45; cursor: default; }
+  input {
+    font: inherit;
+    font-size: 15px;
+    padding: 10px 12px;
+    border: 1px solid #cdd9e8;
+    border-radius: 8px;
+    width: 100%;
+  }
+  .oculto { display: none !important; }
+
+  /* Entrada */
+  #entrada {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  #entrada form {
+    background: #fff;
+    border-radius: 12px;
+    padding: 24px;
+    width: 100%;
+    max-width: 360px;
+    box-shadow: 0 2px 10px rgba(11, 61, 145, .12);
+    display: grid;
+    gap: 12px;
+  }
+  #entrada h1 { margin: 0 0 4px; font-size: 20px; color: var(--azul); }
+  #entrada label { font-size: 13px; color: var(--gris); display: grid; gap: 4px; }
+
+  /* Sala */
+  #sala { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  header {
+    background: linear-gradient(120deg, var(--azul) 0%, var(--azul-2) 100%);
+    color: #fff;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  header .titulo { font-weight: 600; font-size: 15px; margin-right: auto; }
+  header .dato { font-size: 13px; opacity: .9; }
+  header button.claro { background: rgba(255,255,255,.16); color: #fff; }
+  header button.claro:hover { background: rgba(255,255,255,.26); }
+  header #btnCompartir { background: #fff; color: var(--azul); font-weight: 600; }
+  header #btnCompartir.activo { background: var(--mal); color: #fff; }
+  .punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9fb3cc; margin-right: 6px; vertical-align: middle; }
+  .punto.on { background: #4ade80; }
+
+  .aviso {
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 14px;
+    background: #fff4d6;
+    color: #6b4c00;
+  }
+  .aviso.control { background: #fde2e0; color: #7a1d14; font-weight: 600; }
+  .aviso span { margin-right: auto; }
+
+  main { flex: 1; display: flex; gap: 12px; padding: 12px; min-height: 0; }
+  #principal {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(11, 61, 145, .12);
+    min-width: 0;
+    overflow: hidden;
+  }
+  #principalBarra {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid #eef2f7;
+    min-height: 48px;
+  }
+  #principalNombre { font-weight: 600; margin-right: auto; }
+  #escenario { flex: 1; position: relative; background: var(--fondo-video); min-height: 200px; }
+  #escenario video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #capaControl {
+    position: absolute;
+    inset: 0;
+    cursor: crosshair;
+    outline: none;
+  }
+  #capaControl:focus { box-shadow: inset 0 0 0 3px var(--mal); }
+  #vacio {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9fb3cc;
+    font-size: 15px;
+    text-align: center;
+    padding: 20px;
+  }
+
+  #lateral { width: 220px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+  .mini {
+    background: #fff;
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(11, 61, 145, .12);
+    border: 3px solid transparent;
+    flex-shrink: 0;
+  }
+  .mini.elegida { border-color: var(--azul-2); }
+  .mini video { width: 100%; aspect-ratio: 16 / 9; display: block; background: var(--fondo-video); object-fit: contain; }
+  .mini .nombre { font-size: 13px; padding: 6px 8px; font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
+  .mini .nombre small { color: var(--gris); font-weight: 400; }
+
+  #gente { background: #fff; border-radius: 10px; padding: 10px 12px; font-size: 13px; box-shadow: 0 1px 3px rgba(11, 61, 145, .12); }
+  #gente h2 { font-size: 13px; margin: 0 0 6px; color: var(--azul); }
+  #listaGente > div { padding: 3px 0; display: flex; justify-content: space-between; gap: 8px; }
+  #gente small { color: var(--gris); }
+
+  @media (max-width: 700px) {
+    main { flex-direction: column; }
+    #lateral { width: 100%; flex-direction: row; overflow-x: auto; }
+    .mini { width: 160px; }
+    #gente { min-width: 160px; }
+  }
+</style>
+</head>
+<body>
+
+<section id="entrada">
+  <form id="formEntrada">
+    <h1>Pantallas</h1>
+    <label>Tu nombre<input id="inNombre" maxlength="40" required autocomplete="name"></label>
+    <label>Sala<input id="inSala" maxlength="24" required pattern="[a-zA-Z0-9]+"></label>
+    <button type="submit">Entrar</button>
+  </form>
+</section>
+
+<section id="sala" class="oculto">
+  <header>
+    <span class="titulo">Sala <span id="txtSala"></span></span>
+    <span class="dato" id="txtAgente"><span class="punto"></span>Control: sin agente</span>
+    <button class="claro" id="btnLink">Copiar link</button>
+    <button id="btnCompartir">Compartir pantalla</button>
+  </header>
+
+  <div id="avisoExterno" class="aviso oculto">
+    <span>Teams no deja capturar la pantalla aquí. Compártela desde el navegador; aquí la seguirás viendo.</span>
+    <button id="btnExterno">Compartir desde el navegador</button>
+    <button class="claro" id="btnCerrarAviso">Cerrar</button>
+  </div>
+  <div id="avisoPeticion" class="aviso oculto">
+    <span id="txtPeticion"></span>
+    <button id="btnPermitir">Permitir</button>
+    <button class="claro" id="btnNegar">Negar</button>
+  </div>
+  <div id="avisoControlado" class="aviso control oculto">
+    <span id="txtControlado"></span>
+    <button class="rojo" id="btnQuitar">Quitar control</button>
+  </div>
+  <div id="avisoError" class="aviso oculto"><span id="txtError"></span></div>
+
+  <main>
+    <section id="principal">
+      <div id="principalBarra">
+        <span id="principalNombre">Nadie está compartiendo</span>
+        <button id="btnPedir" class="oculto">Pedir control</button>
+        <button id="btnSoltar" class="rojo oculto">Soltar control</button>
+      </div>
+      <div id="escenario">
+        <video id="videoGrande" autoplay playsinline muted></video>
+        <div id="capaControl" tabindex="0" class="oculto"></div>
+        <div id="vacio">Cuando alguien comparta su pantalla aparecerá aquí.<br>Haz clic en una miniatura para cambiar de pantalla.</div>
+      </div>
+    </section>
+    <aside id="lateral">
+      <div id="miniaturas" style="display:contents"></div>
+      <div id="gente"><h2>En la sala</h2><div id="listaGente"></div></div>
+    </aside>
+  </main>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const PREFIJO = 'pmt-';
+const PUERTO_AGENTE = 47820;
+const params = new URLSearchParams(location.search);
+const DEMO = params.has('demo');
+
+const st = {
+  nombre: '', sala: '', enTeams: false,
+  peer: null,            // mi identidad en la sala
+  rosterPeer: null,      // solo existe si yo llevo la lista
+  rosterConns: {},
+  rosterLista: {},
+  hostConn: null,
+  lista: {},             // id -> { nombre, compartiendo, controlable }
+  conns: {},             // id -> DataConnection directa
+  miStream: null,
+  miSuperficie: null,
+  pedidos: new Set(),    // pantallas que ya pedí ver
+  recibidos: {},         // id -> { stream, call }
+  salientes: {},         // id espectador -> call
+  principal: null,
+  agente: null,
+  controlador: null,     // quién controla mi pantalla
+  peticion: null,        // quién pide control
+  controlando: null      // a quién controlo yo
+};
+
+/* ---------- Utilidades ---------- */
+const aleatorio = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b % 36).toString(36)).join('');
+async function hash(texto) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+  return Array.from(new Uint8Array(h).slice(0, 5), b => b.toString(16).padStart(2, '0')).join('');
+}
+function error(texto) {
+  $('txtError').textContent = texto;
+  $('avisoError').classList.toggle('oculto', !texto);
+}
+function linkSala() { return location.href.split('?')[0] + '?sala=' + st.sala; }
+
+/* ---------- Teams ---------- */
+async function iniciarTeams() {
+  if (!window.microsoftTeams) return null;
+  try {
+    await Promise.race([
+      microsoftTeams.app.initialize(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))
+    ]);
+    st.enTeams = true;
+    return await microsoftTeams.app.getContext();
+  } catch { return null; }
+}
+
+/* ---------- Entrada ---------- */
+(async () => {
+  const ctx = await iniciarTeams();
+  let sala = params.get('sala');
+  if (!sala && ctx) {
+    const base = ctx.meeting?.id || ctx.chat?.id || ctx.channel?.id || ctx.team?.groupId;
+    if (base) sala = await hash(base);
+  }
+  $('inSala').value = (sala || aleatorio(6)).replace(/[^a-zA-Z0-9]/g, '');
+  $('inNombre').value = params.get('nombre') || ctx?.user?.displayName || localStorage.getItem('pmt-nombre') || '';
+  if ($('inNombre').value && params.get('sala')) entrar();
+  else $('inNombre').focus();
+})();
+
+$('formEntrada').onsubmit = e => { e.preventDefault(); entrar(); };
+
+function entrar() {
+  st.nombre = $('inNombre').value.trim().slice(0, 40);
+  st.sala = $('inSala').value.trim().toLowerCase();
+  if (!st.nombre || !st.sala) return;
+  try { localStorage.setItem('pmt-nombre', st.nombre); } catch {}
+  $('entrada').classList.add('oculto');
+  $('sala').classList.remove('oculto');
+  $('txtSala').textContent = st.sala;
+  iniciarPeer();
+  conectarAgente();
+  if (params.get('compartir')) setTimeout(() => $('btnCompartir').click(), 600);
+}
+
+/* ---------- Conexión a la sala ---------- */
+function idHost() { return PREFIJO + st.sala + '-host'; }
+
+function iniciarPeer() {
+  const p = new Peer(PREFIJO + st.sala + '-' + aleatorio(8), { debug: 1 });
+  p.on('open', () => {
+    st.peer = p;
+    p.on('connection', recibirConexion);
+    p.on('call', recibirLlamada);
+    intentarSerHost();
+  });
+  p.on('error', e => {
+    if (e.type === 'peer-unavailable') return; // alguien se fue; la lista se actualiza sola
+    error('Problema de conexión: ' + (e.type || e.message));
+  });
+  p.on('disconnected', () => { try { p.reconnect(); } catch {} });
+}
+
+// Quien logre registrar el id de la sala lleva la lista de participantes.
+function intentarSerHost() {
+  const r = new Peer(idHost(), { debug: 1 });
+  r.on('open', () => {
+    st.rosterPeer = r;
+    st.rosterLista = {};
+    r.on('connection', c => {
+      st.rosterConns[c.peer] = c;
+      c.on('data', m => {
+        if (m.t === 'estado') { st.rosterLista[c.peer] = { nombre: String(m.nombre).slice(0, 40), compartiendo: !!m.compartiendo, controlable: !!m.controlable }; difundirLista(); }
+      });
+      c.on('close', () => { delete st.rosterConns[c.peer]; delete st.rosterLista[c.peer]; difundirLista(); });
+    });
+    conectarHost();
+  });
+  r.on('error', e => {
+    r.destroy();
+    if (e.type === 'unavailable-id') conectarHost();
+    else setTimeout(intentarSerHost, 2000);
+  });
+}
+
+function difundirLista() {
+  const msg = { t: 'lista', lista: st.rosterLista };
+  Object.values(st.rosterConns).forEach(c => c.open && c.send(msg));
+}
+
+function conectarHost() {
+  const c = st.peer.connect(idHost(), { reliable: true });
+  c.on('open', () => { st.hostConn = c; enviarEstado(); });
+  c.on('data', m => { if (m.t === 'lista') actualizarLista(m.lista); });
+  const perdido = () => {
+    if (st.hostConn !== c && st.hostConn) return;
+    st.hostConn = null;
+    setTimeout(intentarSerHost, 800 + Math.random() * 2500);
+  };
+  c.on('close', perdido);
+  c.on('error', perdido);
+}
+
+function enviarEstado() {
+  const controlable = !!(st.miStream && (DEMO || (st.agente && st.miSuperficie === 'monitor')));
+  if (st.hostConn?.open) st.hostConn.send({ t: 'estado', nombre: st.nombre, compartiendo: !!st.miStream, controlable });
+}
+
+/* ---------- Conexiones directas ---------- */
+function recibirConexion(c) {
+  if (c.peer === idHost()) return;
+  st.conns[c.peer] = c;
+  c.on('data', m => mensajeDirecto(c.peer, m));
+  c.on('close', () => { if (st.conns[c.peer] === c) delete st.conns[c.peer]; });
+}
+
+function enviar(id, msg) {
+  const c = st.conns[id];
+  if (c?.open) return c.send(msg);
+  const nueva = st.peer.connect(id, { reliable: true });
+  recibirConexion(nueva);
+  nueva.on('open', () => nueva.send(msg));
+}
+
+function mensajeDirecto(de, m) {
+  switch (m.t) {
+    case 'ver':
+      if (st.miStream && !st.salientes[de]) {
+        const call = st.peer.call(de, st.miStream);
+        st.salientes[de] = call;
+        call.on('close', () => delete st.salientes[de]);
+      }
+      break;
+    case 'pedirControl':
+      if (!st.controlador && (st.agente || DEMO)) {
+        st.peticion = de;
+        $('txtPeticion').textContent = `${nombreDe(de)} pide controlar tu pantalla.`;
+        $('avisoPeticion').classList.remove('oculto');
+      } else enviar(de, { t: 'control', ok: false });
+      break;
+    case 'soltar':
+      if (st.controlador === de) terminarControlado();
+      break;
+    case 'control':
+      $('btnPedir').textContent = 'Pedir control';
+      $('btnPedir').disabled = false;
+      if (m.ok) iniciarControl(de);
+      else if (st.controlando === de) terminarControlando(false);
+      break;
+    case 'in':
+      if (st.controlador === de && st.agente?.readyState === 1) st.agente.send(JSON.stringify(m.e));
+      break;
+  }
+}
+
+function nombreDe(id) { return id === st.peer?.id ? 'Tú' : (st.lista[id]?.nombre || 'Alguien'); }
+
+/* ---------- Lista y pantallas recibidas ---------- */
+function actualizarLista(lista) {
+  st.lista = lista;
+  for (const [id, p] of Object.entries(lista)) {
+    if (id === st.peer.id) continue;
+    if (p.compartiendo && !st.recibidos[id] && !st.pedidos.has(id)) {
+      st.pedidos.add(id);
+      enviar(id, { t: 'ver' });
+      setTimeout(() => { if (!st.recibidos[id]) st.pedidos.delete(id); }, 8000);
+    }
+  }
+  for (const id of Object.keys(st.recibidos)) {
+    if (!lista[id]?.compartiendo) quitarRecibido(id);
+  }
+  if (st.controlando && !lista[st.controlando]?.controlable) terminarControlando(false);
+  pintar();
+}
+
+function recibirLlamada(call) {
+  call.answer();
+  call.on('stream', s => {
+    st.recibidos[call.peer] = { stream: s, call };
+    st.pedidos.delete(call.peer);
+    if (!st.principal || st.principal === st.peer.id) st.principal = call.peer;
+    pintar();
+  });
+  call.on('close', () => quitarRecibido(call.peer));
+}
+
+function quitarRecibido(id) {
+  const r = st.recibidos[id];
+  if (!r) return;
+  try { r.call.close(); } catch {}
+  delete st.recibidos[id];
+  st.pedidos.delete(id);
+  if (st.controlando === id) terminarControlando(false);
+  if (st.principal === id) st.principal = null;
+  pintar();
+}
+
+function pantallas() {
+  const lista = Object.entries(st.recibidos).map(([id, r]) => ({ id, stream: r.stream }));
+  if (st.miStream) lista.unshift({ id: st.peer.id, stream: st.miStream });
+  return lista;
+}
+
+/* ---------- Pintar ---------- */
+const videosMini = {};
+
+function pintar() {
+  const todas = pantallas();
+  if (!st.principal || !todas.some(p => p.id === st.principal)) {
+    st.principal = (todas.find(p => p.id !== st.peer?.id) || todas[0])?.id || null;
+  }
+
+  // Miniaturas: se reutilizan para no cortar el video
+  const cont = $('miniaturas');
+  const ids = new Set(todas.map(p => p.id));
+  for (const id of Object.keys(videosMini)) {
+    if (!ids.has(id)) { videosMini[id].remove(); delete videosMini[id]; }
+  }
+  for (const p of todas) {
+    let el = videosMini[p.id];
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'mini';
+      el.innerHTML = '<video autoplay playsinline muted></video><div class="nombre"><span></span><small></small></div>';
+      el.onclick = () => cambiarPrincipal(p.id);
+      cont.appendChild(el);
+      videosMini[p.id] = el;
+    }
+    const v = el.querySelector('video');
+    if (v.srcObject !== p.stream) { v.srcObject = p.stream; v.play().catch(() => {}); }
+    el.querySelector('span').textContent = nombreDe(p.id);
+    el.querySelector('small').textContent = p.id === st.peer.id ? 'tu pantalla' : (st.lista[p.id]?.controlable ? 'control' : '');
+    el.classList.toggle('elegida', p.id === st.principal);
+  }
+
+  // Vista grande
+  const elegida = todas.find(p => p.id === st.principal);
+  const vg = $('videoGrande');
+  if (elegida) {
+    if (vg.srcObject !== elegida.stream) { vg.srcObject = elegida.stream; vg.play().catch(() => {}); }
+    $('principalNombre').textContent = elegida.id === st.peer.id ? 'Tu pantalla' : nombreDe(elegida.id);
+  } else {
+    vg.srcObject = null;
+    $('principalNombre').textContent = 'Nadie está compartiendo';
+  }
+  $('vacio').classList.toggle('oculto', !!elegida);
+
+  const esOtro = elegida && elegida.id !== st.peer.id;
+  const controlo = esOtro && st.controlando === elegida.id;
+  $('btnPedir').classList.toggle('oculto', !esOtro || controlo || !st.lista[elegida.id]?.controlable);
+  $('btnSoltar').classList.toggle('oculto', !controlo);
+  $('capaControl').classList.toggle('oculto', !controlo);
+
+  // Personas
+  const gente = $('listaGente');
+  gente.innerHTML = '';
+  for (const [id, p] of Object.entries(st.lista)) {
+    const d = document.createElement('div');
+    const n = document.createElement('span');
+    n.textContent = id === st.peer?.id ? `${p.nombre} (tú)` : p.nombre;
+    const s = document.createElement('small');
+    s.textContent = p.compartiendo ? 'compartiendo' : '';
+    d.append(n, s);
+    gente.appendChild(d);
+  }
+
+  $('btnCompartir').textContent = st.miStream ? 'Dejar de compartir' : 'Compartir pantalla';
+  $('btnCompartir').classList.toggle('activo', !!st.miStream);
+}
+
+function cambiarPrincipal(id) {
+  if (st.controlando && st.controlando !== id) terminarControlando(true);
+  st.principal = id;
+  pintar();
+}
+
+/* ---------- Compartir ---------- */
+function streamDemo() {
+  const c = document.createElement('canvas');
+  c.width = 1280; c.height = 720;
+  const g = c.getContext('2d');
+  const tono = Math.floor(Math.random() * 360);
+  let mouse = null;
+  window.__demoMouse = p => { mouse = p; };
+  setInterval(() => {
+    g.fillStyle = `hsl(${tono} 60% 30%)`;
+    g.fillRect(0, 0, 1280, 720);
+    g.fillStyle = '#fff';
+    g.font = 'bold 64px Segoe UI';
+    g.fillText(st.nombre, 60, 120);
+    g.font = '40px Segoe UI';
+    g.fillText(new Date().toLocaleTimeString(), 60, 190);
+    const t = Date.now() / 600;
+    g.beginPath(); g.arc(640 + Math.cos(t) * 300, 420 + Math.sin(t) * 150, 40, 0, 7); g.fill();
+    if (mouse) { g.fillStyle = '#ff0'; g.fillRect(mouse.x * 1280 - 6, mouse.y * 720 - 6, 12, 12); }
+  }, 66);
+  return c.captureStream(15);
+}
+
+$('btnCompartir').onclick = async () => {
+  if (st.miStream) return dejarDeCompartir();
+  const inicio = performance.now();
+  try {
+    let s;
+    if (DEMO) { s = streamDemo(); st.miSuperficie = 'monitor'; }
+    else {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw Object.assign(new Error('sin soporte'), { name: 'NoSoportado' });
+      s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+      const ajustes = s.getVideoTracks()[0].getSettings();
+      st.miSuperficie = ajustes.displaySurface || 'monitor';
+      if (st.agente?.readyState === 1) st.agente.send(JSON.stringify({ t: 'pantalla', w: ajustes.width, h: ajustes.height }));
+    }
+    st.miStream = s;
+    s.getVideoTracks()[0].onended = dejarDeCompartir;
+    if (!DEMO && st.miSuperficie !== 'monitor') error('Para que te puedan controlar, comparte la pantalla completa, no una ventana o pestaña.');
+    else error('');
+    enviarEstado();
+    pintar();
+  } catch (e) {
+    const rapido = performance.now() - inicio < 400;
+    if (st.enTeams && (e.name === 'NoSoportado' || rapido)) $('avisoExterno').classList.remove('oculto');
+    else if (e.name !== 'NotAllowedError') error('No se pudo compartir: ' + e.message);
+  }
+};
+
+function dejarDeCompartir() {
+  if (st.controlador) terminarControlado();
+  st.miStream?.getTracks().forEach(t => t.stop());
+  st.miStream = null;
+  Object.values(st.salientes).forEach(c => { try { c.close(); } catch {} });
+  st.salientes = {};
+  enviarEstado();
+  pintar();
+}
+
+$('btnExterno').onclick = async () => {
+  const url = linkSala() + '&nombre=' + encodeURIComponent(st.nombre) + '&compartir=1';
+  try { await microsoftTeams.app.openLink(url); } catch { window.open(url, '_blank'); }
+  $('avisoExterno').classList.add('oculto');
+};
+$('btnCerrarAviso').onclick = () => $('avisoExterno').classList.add('oculto');
+
+$('btnLink').onclick = async () => {
+  try { await navigator.clipboard.writeText(linkSala()); $('btnLink').textContent = 'Copiado'; }
+  catch { prompt('Link de la sala:', linkSala()); }
+  setTimeout(() => $('btnLink').textContent = 'Copiar link', 1500);
+};
+
+/* ---------- Agente local (para ser controlado) ---------- */
+function conectarAgente() {
+  let ws;
+  try { ws = new WebSocket(`ws://127.0.0.1:${PUERTO_AGENTE}`); } catch { return setTimeout(conectarAgente, 4000); }
+  ws.onopen = () => {
+    st.agente = ws;
+    $('txtAgente').innerHTML = '<span class="punto on"></span>Control: agente listo';
+    if (st.miStream && !DEMO) {
+      const a = st.miStream.getVideoTracks()[0].getSettings();
+      ws.send(JSON.stringify({ t: 'pantalla', w: a.width, h: a.height }));
+    }
+    enviarEstado();
+  };
+  ws.onclose = () => {
+    const habia = st.agente === ws;
+    st.agente = null;
+    $('txtAgente').innerHTML = '<span class="punto"></span>Control: sin agente';
+    if (habia) { if (st.controlador) terminarControlado(); enviarEstado(); }
+    setTimeout(conectarAgente, 4000);
+  };
+  ws.onerror = () => {};
+}
+
+/* ---------- Ser controlado ---------- */
+$('btnPermitir').onclick = () => {
+  const id = st.peticion;
+  st.peticion = null;
+  $('avisoPeticion').classList.add('oculto');
+  if (!id || !st.miStream || (!st.agente && !DEMO)) return;
+  st.controlador = id;
+  enviar(id, { t: 'control', ok: true });
+  $('txtControlado').textContent = `${nombreDe(id)} está controlando tu pantalla.`;
+  $('avisoControlado').classList.remove('oculto');
+};
+$('btnNegar').onclick = () => {
+  if (st.peticion) enviar(st.peticion, { t: 'control', ok: false });
+  st.peticion = null;
+  $('avisoPeticion').classList.add('oculto');
+};
+$('btnQuitar').onclick = () => terminarControlado();
+
+function terminarControlado() {
+  const id = st.controlador;
+  st.controlador = null;
+  $('avisoControlado').classList.add('oculto');
+  if (st.agente?.readyState === 1) st.agente.send(JSON.stringify({ t: 'soltar' }));
+  if (id) enviar(id, { t: 'control', ok: false });
+}
+
+/* ---------- Controlar a otro ---------- */
+$('btnPedir').onclick = () => {
+  if (!st.principal) return;
+  enviar(st.principal, { t: 'pedirControl' });
+  $('btnPedir').textContent = 'Esperando respuesta';
+  $('btnPedir').disabled = true;
+  setTimeout(() => { $('btnPedir').textContent = 'Pedir control'; $('btnPedir').disabled = false; }, 15000);
+};
+$('btnSoltar').onclick = () => terminarControlando(true);
+
+function iniciarControl(id) {
+  st.controlando = id;
+  st.principal = id;
+  $('btnPedir').textContent = 'Pedir control';
+  $('btnPedir').disabled = false;
+  pintar();
+  $('capaControl').focus();
+}
+
+function terminarControlando(avisar) {
+  const id = st.controlando;
+  st.controlando = null;
+  if (avisar && id) enviar(id, { t: 'soltar' });
+  pintar();
+}
+
+function enviarInput(e) {
+  if (st.controlando) enviar(st.controlando, { t: 'in', e });
+}
+
+// Convierte la posición del mouse a coordenadas 0..1 de la imagen (sin las barras negras)
+function coordenadas(ev) {
+  const v = $('videoGrande');
+  const r = v.getBoundingClientRect();
+  const vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+  const escala = Math.min(r.width / vw, r.height / vh);
+  const w = vw * escala, h = vh * escala;
+  const x0 = r.left + (r.width - w) / 2, y0 = r.top + (r.height - h) / 2;
+  return {
+    x: Math.min(1, Math.max(0, (ev.clientX - x0) / w)),
+    y: Math.min(1, Math.max(0, (ev.clientY - y0) / h))
+  };
+}
+
+const capa = $('capaControl');
+const BOTONES = ['izq', 'medio', 'der'];
+let ultimoMov = 0;
+capa.addEventListener('mousemove', ev => {
+  const ahora = performance.now();
+  if (ahora - ultimoMov < 30) return;
+  ultimoMov = ahora;
+  enviarInput({ t: 'mover', ...coordenadas(ev) });
+});
+capa.addEventListener('mousedown', ev => {
+  ev.preventDefault();
+  capa.focus();
+  enviarInput({ t: 'mover', ...coordenadas(ev) });
+  enviarInput({ t: 'boton', b: BOTONES[ev.button] || 'izq', abajo: true });
+});
+capa.addEventListener('mouseup', ev => {
+  ev.preventDefault();
+  enviarInput({ t: 'boton', b: BOTONES[ev.button] || 'izq', abajo: false });
+});
+capa.addEventListener('contextmenu', ev => ev.preventDefault());
+capa.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  enviarInput({ t: 'rueda', dy: Math.sign(ev.deltaY) * Math.min(10, Math.ceil(Math.abs(ev.deltaY) / 100)) });
+}, { passive: false });
+capa.addEventListener('keydown', ev => {
+  ev.preventDefault();
+  if (ev.key === 'Dead' || ev.key === 'Unidentified') return;
+  const atajo = ev.ctrlKey || ev.altKey || ev.metaKey;
+  if (ev.key.length === 1 && !atajo) enviarInput({ t: 'texto', s: ev.key });
+  else enviarInput({ t: 'tecla', k: ev.key, abajo: true });
+});
+capa.addEventListener('keyup', ev => {
+  ev.preventDefault();
+  const atajo = ev.ctrlKey || ev.altKey || ev.metaKey;
+  if (ev.key.length === 1 && !atajo) return;
+  if (ev.key === 'Dead' || ev.key === 'Unidentified') return;
+  enviarInput({ t: 'tecla', k: ev.key, abajo: false });
+});
+capa.addEventListener('blur', () => { if (st.controlando) enviarInput({ t: 'soltar' }); });
+
+// En modo demo, quien comparte pinta dónde está el mouse remoto (para probar sin agente)
+if (DEMO) {
+  const original = mensajeDirecto;
+  mensajeDirecto = (de, m) => {
+    if (m.t === 'in' && st.controlador === de && m.e.t === 'mover') window.__demoMouse?.(m.e);
+    original(de, m);
+  };
+}
+
+window.addEventListener('beforeunload', () => {
+  if (st.controlador) terminarControlado();
+  st.peer?.destroy();
+  st.rosterPeer?.destroy();
+});
+</script>
+</body>
+</html>

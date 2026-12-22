@@ -1,0 +1,3 @@
+paquete/
+*.zip
+__pycache__/

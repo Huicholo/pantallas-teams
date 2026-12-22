@@ -1,3 +1,4 @@
 paquete/
 *.zip
 __pycache__/
+dist/

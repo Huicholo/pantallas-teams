@@ -220,3 +220,6 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         pass
+    except OSError:
+        print("Ya hay un agente abierto en esta computadora. Puedes cerrar esta ventana.")
+        input()

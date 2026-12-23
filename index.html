@@ -573,26 +573,59 @@ function entrar() {
 /* ---------- Conexión a la sala ---------- */
 function idHost() { return PREFIJO + st.sala + '-host'; }
 
+// Si se cae el servidor que presenta a los participantes (internet, suspensión, Teams en segundo plano),
+// las pantallas que ya se ven siguen funcionando; solo hay que volver a conectarse con calma.
+const ERRORES_RED = ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'];
+let reintentosRed = 0, timerRed = null, avisoRed = false;
+function avisarRed() {
+  avisoRed = true;
+  error(reintentosRed >= 4
+    ? 'Sin conexión con la sala. Revisa tu internet; si sigue igual, tu red puede estar bloqueando peerjs.com.'
+    : 'Reconectando con la sala...');
+}
+function reconectarPeer(p) {
+  clearTimeout(timerRed);
+  const espera = Math.min(15000, 1000 * 2 ** reintentosRed);
+  timerRed = setTimeout(() => {
+    reintentosRed++;
+    if (p.destroyed) return iniciarPeer();
+    try { if (p.disconnected) p.reconnect(); } catch { iniciarPeer(); }
+  }, espera);
+}
 function iniciarPeer() {
   const p = new Peer(PREFIJO + st.sala + '-' + aleatorio(8), { debug: 1 });
+  let primeraVez = true;
   p.on('open', () => {
+    reintentosRed = 0;
+    if (avisoRed) { avisoRed = false; error(''); }
+    if (!primeraVez) return;
+    primeraVez = false;
+    const anterior = st.peer;
     st.peer = p;
     p.on('connection', recibirConexion);
     p.on('call', recibirLlamada);
+    if (anterior && anterior !== p) { try { anterior.destroy(); } catch {} st.hostConn = null; }
+    if (anterior && st.miStream) { enviarEstado(); }
     intentarSerHost();
   });
   p.on('error', e => {
     if (e.type === 'peer-unavailable') return; // alguien se fue; la lista se actualiza sola
+    if (ERRORES_RED.includes(e.type)) { avisarRed(); reconectarPeer(p); return; }
     error('Problema de conexión: ' + (e.type || e.message));
   });
-  p.on('disconnected', () => { try { p.reconnect(); } catch {} });
+  p.on('disconnected', () => { if (!p.destroyed) { avisarRed(); reconectarPeer(p); } });
 }
+window.addEventListener('online', () => {
+  if (st.peer?.disconnected && !st.peer.destroyed) { reintentosRed = 0; clearTimeout(timerRed); try { st.peer.reconnect(); } catch {} }
+});
 
 // Quien logre registrar el id de la sala lleva la lista de participantes.
 function intentarSerHost() {
   const r = new Peer(idHost(), { debug: 1 });
   r.on('open', () => {
+    if (st.rosterPeer === r) return; // reconexión: ya era el host
     st.rosterPeer = r;
+    r.on('disconnected', () => setTimeout(() => { try { if (!r.destroyed) r.reconnect(); } catch {} }, 2000));
     st.rosterLista = {};
     r.on('connection', c => {
       st.rosterConns[c.peer] = c;
@@ -604,6 +637,7 @@ function intentarSerHost() {
     conectarHost();
   });
   r.on('error', e => {
+    if (st.rosterPeer === r && ERRORES_RED.includes(e.type)) return; // ya soy host: solo se cayó el servidor
     r.destroy();
     if (e.type === 'unavailable-id') conectarHost();
     else setTimeout(intentarSerHost, 2000);

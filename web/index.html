@@ -562,7 +562,7 @@ function entrar() {
   $('entrada').classList.add('oculto');
   $('sala').classList.remove('oculto');
   $('txtSala').textContent = st.sala;
-  iniciarPeer();
+  obtenerIce().finally(iniciarPeer);
   conectarAgente();
   if (params.get('compartir')) {
     const intentar = () => st.peer ? $('btnCompartir').click() : setTimeout(intentar, 300);
@@ -592,8 +592,31 @@ function reconectarPeer(p) {
     try { if (p.disconnected) p.reconnect(); } catch { iniciarPeer(); }
   }, espera);
 }
+/* Servidores para cruzar firewalls: si la conexión directa falla (red corporativa, VPN),
+   el video pasa por el TURN de Cloudflare, también por el puerto 443. Las credenciales
+   son temporales y las entrega un Worker que solo responde a esta sala. */
+const URL_ICE = 'https://multipantalla-turn.multipantalla-dfb8.workers.dev';
+let configPeer = { debug: 1 };
+async function obtenerIce() {
+  try {
+    const guardado = JSON.parse(sessionStorage.getItem('pmt-ice') || 'null');
+    if (guardado && guardado.hasta > Date.now()) { configPeer = { debug: 1, config: { iceServers: guardado.servidores } }; return; }
+  } catch {}
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch(URL_ICE, { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    if (!r.ok) return;
+    const d = await r.json();
+    const lista = Array.isArray(d.iceServers) ? d.iceServers : [d.iceServers];
+    const servidores = [...lista.filter(x => x && x.urls), { urls: 'stun:stun.l.google.com:19302' }];
+    configPeer = { debug: 1, config: { iceServers: servidores, ...(params.get('relay') ? { iceTransportPolicy: 'relay' } : {}) } };
+    try { sessionStorage.setItem('pmt-ice', JSON.stringify({ servidores, hasta: Date.now() + 20 * 3600 * 1000 })); } catch {}
+  } catch {}
+}
 function iniciarPeer() {
-  const p = new Peer(PREFIJO + st.sala + '-' + aleatorio(8), { debug: 1 });
+  const p = new Peer(PREFIJO + st.sala + '-' + aleatorio(8), configPeer);
   let primeraVez = true;
   p.on('open', () => {
     reintentosRed = 0;
@@ -611,6 +634,7 @@ function iniciarPeer() {
   p.on('error', e => {
     if (e.type === 'peer-unavailable') return; // alguien se fue; la lista se actualiza sola
     if (ERRORES_RED.includes(e.type)) { avisarRed(); reconectarPeer(p); return; }
+    if (e.type === 'webrtc') { notificar('No se pudo conectar el video con alguien de la sala. Si se repite, recarguen la sala.'); return; }
     error('Problema de conexión: ' + (e.type || e.message));
   });
   p.on('disconnected', () => { if (!p.destroyed) { avisarRed(); reconectarPeer(p); } });
@@ -621,7 +645,7 @@ window.addEventListener('online', () => {
 
 // Quien logre registrar el id de la sala lleva la lista de participantes.
 function intentarSerHost() {
-  const r = new Peer(idHost(), { debug: 1 });
+  const r = new Peer(idHost(), configPeer);
   r.on('open', () => {
     if (st.rosterPeer === r) return; // reconexión: ya era el host
     st.rosterPeer = r;

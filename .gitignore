@@ -2,3 +2,5 @@ paquete/
 *.zip
 __pycache__/
 dist/
+
+.cloudflare-token

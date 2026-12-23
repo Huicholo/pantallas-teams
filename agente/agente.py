@@ -11,25 +11,36 @@ nombre de quienes ven tu pantalla. Esa capa no sale en la captura (Windows la
 excluye), así que los demás no la ven doble. También pasa el portapapeles entre
 computadoras y guarda en Descargas los archivos que te manda quien te controla.
 
+Dentro de Teams el navegador no puede capturar la pantalla, así que el agente la
+captura y le manda a la página cada cuadro en JPEG; la página lo convierte en video.
+
 Uso: python agente.py [--origen https://tu-sitio/]
 """
 import argparse
+import hashlib
+import urllib.request
 import asyncio
 import base64
+import concurrent.futures
 import ctypes
 import json
 import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 import time
+import io
 import tkinter as tk
 from ctypes import wintypes
 
+from PIL import Image, ImageDraw, ImageGrab
 from websockets.asyncio.server import serve
 
 PUERTO = 47820
+VERSION = 3  # sube con cada release "agente-vN" en GitHub
+REPO = "Huicholo/pantallas-teams"
 ORIGENES = ["https://huicholo.github.io", "http://localhost:8765", "http://127.0.0.1:8765"]
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -126,6 +137,19 @@ class Estado:
         self.botones = set()
         self.archivos = {}
         self.ultimo_clip = None
+        self.remoto = None
+        self.guardado = None
+        self.capturando = False
+        self.en_camino = 0
+        self.fps = 15
+        self.ancho = 1920
+        self.jpeg = 70
+
+    def usar_monitor(self, i):
+        mons = monitores()
+        self.monitor = mons[i] if 0 <= i < len(mons) else mons[0]
+        cola.put(("monitor", self.monitor))
+        print(f"Compartiendo pantalla {self.monitor[2]}x{self.monitor[3]} desde el agente")
 
     def elegir_monitor(self, w, h):
         mons = monitores()
@@ -144,19 +168,53 @@ class Estado:
         vw, vh = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
         px = mx + min(max(x, 0.0), 1.0) * (mw - 1)
         py = my + min(max(y, 0.0), 1.0) * (mh - 1)
+        self.remoto = (int(px), int(py))
+        # El mouse remoto no mueve tu cursor: solo se dibuja con su nombre.
+        # Solo mientras arrastra (botón presionado) el cursor es suyo.
+        if self.botones:
+            self.poner_cursor(*self.remoto)
+
+    def poner_cursor(self, px, py):
+        vx, vy = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
+        vw, vh = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
         ax = int((px - vx) * 65535 / max(vw - 1, 1))
         ay = int((py - vy) * 65535 / max(vh - 1, 1))
         enviar(raton(M_MOVE | M_ABS | M_VIRTUAL, ax, ay))
 
+    def tomar_cursor(self):
+        """Guarda dónde está tu cursor y lo lleva al punto del mouse remoto."""
+        if self.guardado is None:
+            pt = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(pt))
+            self.guardado = (pt.x, pt.y)
+        if self.remoto:
+            self.poner_cursor(*self.remoto)
+
+    def devolver_cursor(self):
+        if self.guardado is not None and not self.botones:
+            user32.SetCursorPos(*self.guardado)
+            self.guardado = None
+
     def boton(self, b, abajo):
         if b not in M_BOTON:
             return
+        if abajo:
+            self.tomar_cursor()
+        elif self.remoto:
+            self.poner_cursor(*self.remoto)
         enviar(raton(M_BOTON[b][0 if abajo else 1]))
         (self.botones.add if abajo else self.botones.discard)(b)
+        if not abajo:
+            time.sleep(0.01)
+            self.devolver_cursor()
 
     def rueda(self, dy):
         dy = max(-10, min(10, int(dy)))
+        # La rueda va a la ventana que está bajo el cursor
+        self.tomar_cursor()
         enviar(raton(M_WHEEL, data=-dy * 120))
+        time.sleep(0.01)
+        self.devolver_cursor()
 
     def tecla(self, k, abajo):
         if k in VK:
@@ -223,6 +281,7 @@ class Estado:
             enviar(raton(M_BOTON[b][1]))
         self.presionadas.clear()
         self.botones.clear()
+        self.devolver_cursor()
 
 
 # ---------- Portapapeles ----------
@@ -371,6 +430,7 @@ class Capa:
         self.marca = Ventana(self.root, alfa=0.4)
         self.trazo = Ventana(self.root)
         self.fuente_nombre = ("Segoe UI", -14, "bold")
+        self.peticion = None
         self.root.after(30, self.revisar)
         self.root.after(2000, self.encima)
 
@@ -382,6 +442,12 @@ class Capa:
                     self.ocupado = True
                     self.root.destroy()
                     return
+                if tipo == "peticion":
+                    self.mostrar_peticion(*dato)
+                    continue
+                if tipo == "peticionCerrar":
+                    self.cerrar_peticion()
+                    continue
                 if tipo == "monitor":
                     self.monitor = dato
                 elif tipo == "escena":
@@ -400,6 +466,56 @@ class Capa:
             except (TypeError, ValueError, KeyError, IndexError, tk.TclError) as e:
                 print("Escena ignorada:", e)
         self.root.after(30, self.revisar)
+
+    def mostrar_peticion(self, nombre, responder):
+        """Ventana de Windows encima de todo: alguien pide controlar tu pantalla."""
+        self.cerrar_peticion()
+        w = tk.Toplevel(self.root)
+        w.title("Multipantalla")
+        w.attributes("-topmost", True)
+        w.resizable(False, False)
+        w.configure(bg="#0b2a4a")
+        azul, claro = "#1e6fd9", "#e8f1fc"
+        tk.Label(w, text=f"{nombre} pide controlar tu pantalla", bg="#0b2a4a", fg="white",
+                 font=("Segoe UI", 13, "bold"), padx=24, pady=18).pack()
+        fila = tk.Frame(w, bg="#0b2a4a", padx=24, pady=0)
+        fila.pack(pady=(0, 18))
+
+        def contestar(ok):
+            if self.peticion is w:
+                self.peticion = None
+                print(f"Control {'permitido' if ok else 'negado'} a {nombre}")
+                responder(ok)
+            w.destroy()
+
+        tk.Button(fila, text="Permitir", command=lambda: contestar(True), bg=azul, fg="white", activebackground=azul,
+                  relief="flat", font=("Segoe UI", 11, "bold"), padx=18, pady=6).pack(side="left", padx=6)
+        tk.Button(fila, text="Negar", command=lambda: contestar(False), bg=claro, fg="#0b2a4a",
+                  relief="flat", font=("Segoe UI", 11), padx=18, pady=6).pack(side="left", padx=6)
+        w.protocol("WM_DELETE_WINDOW", lambda: contestar(False))
+        w.update_idletasks()
+        mx, my, mw, mh = monitores()[0]
+        w.geometry(f"+{mx + (mw - w.winfo_width()) // 2}+{my + mh // 3}")
+        try:
+            user32.SetWindowDisplayAffinity(int(w.wm_frame(), 16), WDA_EXCLUDEFROMCAPTURE)
+        except (ValueError, tk.TclError):
+            pass
+        w.lift()
+        w.focus_force()
+        try:
+            import winsound
+            winsound.MessageBeep(0x40)
+        except (ImportError, RuntimeError):
+            pass
+        self.peticion = w
+
+    def cerrar_peticion(self):
+        if self.peticion is not None:
+            try:
+                self.peticion.destroy()
+            except tk.TclError:
+                pass
+            self.peticion = None
 
     def marcar(self):
         self.pendiente = True
@@ -518,6 +634,132 @@ class Capa:
         L.tag_lower(fondo, texto)
 
 
+# ---------- Captura de pantalla (para compartir dentro de Teams) ----------
+class CURSORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hCursor", wintypes.HANDLE), ("pt", wintypes.POINT)]
+
+
+def posicion_cursor():
+    ci = CURSORINFO(cbSize=ctypes.sizeof(CURSORINFO))
+    if user32.GetCursorInfo(ctypes.byref(ci)) and ci.flags & 1:
+        return ci.pt.x, ci.pt.y
+    return None
+
+
+def flecha(d, x, y, k):
+    pts = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)]
+    d.polygon([(x + px * k, y + py * k) for px, py in pts], fill="white", outline="black", width=max(1, round(k)))
+
+
+class Captura:
+    """Captura con DXGI (rápida, solo cuando la pantalla cambia); si no se puede, con GDI."""
+
+    def __init__(self):
+        self.camaras = {}
+        self.ultimo = None      # (monitor, imagen PIL a tamaño real)
+        self.cursor = None
+        self.enviado = 0.0
+
+    def camara(self, monitor):
+        if monitor in self.camaras:
+            return self.camaras[monitor]
+        cam = None
+        try:
+            import dxcam
+            for dev in range(4):
+                for out in range(8):
+                    try:
+                        c = dxcam.create(device_idx=dev, output_idx=out, output_color="BGRA")
+                    except Exception as e:
+                        if out == 0 and dev == 0:
+                            print("DXGI no disponible:", repr(e))
+                        break
+                    d = c._output.desc.DesktopCoordinates
+                    if (d.left, d.top) == (monitor[0], monitor[1]):
+                        cam = c
+                        break
+                if cam:
+                    break
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print("Sin DXGI, uso captura GDI:", repr(e))
+        print("Captura rápida (DXGI)" if cam else "Captura compatible (GDI)")
+        self.camaras[monitor] = cam
+        return cam
+
+    def imagen(self, monitor):
+        """Devuelve la imagen actual del monitor, o None si nada cambió."""
+        cam = self.camara(monitor)
+        if cam is not None:
+            try:
+                f = cam.grab()
+            except Exception as e:
+                print("DXGI falló, uso GDI:", e)
+                self.camaras[monitor] = cam = None
+                f = None
+            if f is not None:
+                return Image.frombuffer("RGB", (f.shape[1], f.shape[0]), f.tobytes(), "raw", "BGRX")
+            if cam is not None:
+                return None
+        mx, my, mw, mh = monitor
+        return ImageGrab.grab(bbox=(mx, my, mx + mw, my + mh), all_screens=True)
+
+    def cuadro(self, monitor, ancho, calidad):
+        """JPEG del monitor con el puntero, o None si no hay nada nuevo que mandar."""
+        img = self.imagen(monitor)
+        p = posicion_cursor()
+        ahora = time.monotonic()
+        if img is None:
+            if not self.ultimo or self.ultimo[0] != monitor:
+                return None
+            # Sin cambios en pantalla: solo reenviar si se movió el puntero o pasó 1 s
+            if p == self.cursor and ahora - self.enviado < 1.0:
+                return None
+            img = self.ultimo[1]
+        else:
+            self.ultimo = (monitor, img)
+        self.cursor = p
+        self.enviado = ahora
+        mx, my, mw, mh = monitor
+        k = 1.0
+        if mw > ancho:
+            k = ancho / mw
+            img = img.resize((ancho, round(mh * k)), Image.BILINEAR)
+        else:
+            img = img.copy()
+        if p and mx <= p[0] < mx + mw and my <= p[1] < my + mh:
+            flecha(ImageDraw.Draw(img), (p[0] - mx) * k, (p[1] - my) * k, max(1.0, 1.4 * k))
+        b = io.BytesIO()
+        img.save(b, "JPEG", quality=calidad)
+        return b.getvalue()
+
+
+captura = Captura()
+# DXGI tiene que usarse siempre desde el mismo hilo
+hilo_captura = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+
+
+async def transmitir(ws, estado):
+    """Manda cuadros mientras la página los vaya pidiendo (máximo 2 en camino)."""
+    loop = asyncio.get_running_loop()
+    while estado.capturando:
+        inicio = time.monotonic()
+        if estado.en_camino < 2:
+            try:
+                datos = await loop.run_in_executor(hilo_captura, captura.cuadro, estado.monitor, estado.ancho, estado.jpeg)
+            except OSError as e:
+                print("No se pudo capturar:", e)
+                await asyncio.sleep(0.5)
+                continue
+            if not estado.capturando:
+                break
+            if datos:
+                estado.en_camino += 1
+                await ws.send(datos)
+        await asyncio.sleep(max(0.005, 1 / estado.fps - (time.monotonic() - inicio)))
+
+
 def atender(estado, m):
     t = m.get("t")
     if t == "mover":
@@ -551,13 +793,58 @@ async def devolver_portapapeles(ws, estado):
         await ws.send(json.dumps({"t": "portapapeles", "s": texto}))
 
 
+conexiones = 0
+
+
+def revisar_actualizaciones():
+    """Mientras está abierto, revisa cada 6 h; solo se reinicia si ninguna sala lo está usando."""
+    while True:
+        time.sleep(6 * 3600)
+        if conexiones == 0 and actualizar():
+            os._exit(0)
+
+
 async def manejar(ws):
+    global conexiones
+    conexiones += 1
     estado = Estado()
     print(f"Página conectada desde {ws.request.headers.get('Origin')}")
     try:
         async for crudo in ws:
             try:
                 m = json.loads(crudo)
+                if m.get("t") == "capturar":
+                    estado.fps = min(30, max(2, int(m.get("fps", 15))))
+                    estado.ancho = min(3840, max(640, int(m.get("ancho", 1920))))
+                    estado.jpeg = min(90, max(30, int(m.get("jpeg", 70))))
+                    mons = monitores()
+                    if "monitor" in m or not estado.capturando:
+                        estado.usar_monitor(int(m.get("monitor", 0)))
+                    await ws.send(json.dumps({"t": "capturando", "monitor": mons.index(estado.monitor) if estado.monitor in mons else 0,
+                                              "monitores": [{"w": x[2], "h": x[3]} for x in mons]}))
+                    captura.ultimo = None
+                    if not estado.capturando:
+                        estado.capturando = True
+                        estado.en_camino = 0
+                        asyncio.ensure_future(transmitir(ws, estado))
+                    continue
+                if m.get("t") == "peticion":
+                    loop = asyncio.get_running_loop()
+
+                    def responder(ok, pid=m.get("id")):
+                        txt = json.dumps({"t": "respuestaPeticion", "id": pid, "ok": ok})
+                        loop.call_soon_threadsafe(lambda: asyncio.ensure_future(ws.send(txt)))
+                    cola.put(("peticion", (str(m.get("nombre", "Alguien"))[:60], responder)))
+                    continue
+                if m.get("t") == "peticionCerrar":
+                    cola.put(("peticionCerrar", None))
+                    continue
+                if m.get("t") == "cuadroOk":
+                    estado.en_camino = max(0, estado.en_camino - 1)
+                    continue
+                if m.get("t") == "detener":
+                    estado.capturando = False
+                    continue
                 if m.get("t") == "archivo":
                     resp = estado.archivo(m)
                     if resp:
@@ -570,10 +857,13 @@ async def manejar(ws):
             except (ValueError, KeyError, TypeError, OSError) as e:
                 print("Mensaje ignorado:", e)
     finally:
+        conexiones -= 1
+        estado.capturando = False
         estado.soltar()
         for fid in list(estado.archivos):
             estado.cerrar_archivo(fid, borrar=True)
         cola.put(("escena", None))
+        cola.put(("peticionCerrar", None))
         print("Página desconectada")
 
 
@@ -591,13 +881,99 @@ def hilo_servidor(origenes):
         cola.put(("ocupado", None))
 
 
+# ---------- Actualización automática ----------
+def ultima_version():
+    """(número, url, tamaño, sha256) del último agente publicado, o None."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "agente-pantallas"})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        rel = json.load(r)
+    m = re.fullmatch(r"agente-v(\d+)", rel.get("tag_name", ""))
+    if not m:
+        return None
+    for a in rel.get("assets", []):
+        if a.get("name") == "agente-pantallas.exe":
+            url = a.get("browser_download_url", "")
+            if not url.startswith(f"https://github.com/{REPO}/releases/download/"):
+                return None
+            digest = str(a.get("digest") or "")
+            return int(m.group(1)), url, int(a.get("size", 0)), digest.removeprefix("sha256:") or None
+    return None
+
+
+def actualizar():
+    """Si hay un agente más nuevo, lo descarga, lo verifica, se reemplaza y se reinicia.
+    Devuelve True si ya arrancó el nuevo (y este debe cerrarse)."""
+    if not getattr(sys, "frozen", False):
+        return False
+    exe = sys.executable
+    viejo, nuevo = exe + ".viejo", exe + ".nuevo"
+    for f in (viejo, nuevo):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    try:
+        info = ultima_version()
+        if not info or info[0] <= VERSION:
+            return False
+        num, url, tam, sha = info
+        print(f"Hay una versión nueva del agente (v{num}). Actualizando...")
+        req = urllib.request.Request(url, headers={"User-Agent": "agente-pantallas"})
+        h = hashlib.sha256()
+        with urllib.request.urlopen(req, timeout=60) as r, open(nuevo, "wb") as f:
+            while True:
+                trozo = r.read(1 << 16)
+                if not trozo:
+                    break
+                h.update(trozo)
+                f.write(trozo)
+        if (tam and os.path.getsize(nuevo) != tam) or (sha and h.hexdigest() != sha.lower()):
+            raise ValueError("la descarga no coincide con la publicada")
+        os.replace(exe, viejo)      # Windows deja renombrar un .exe en uso
+        os.replace(nuevo, exe)
+        subprocess.Popen([exe] + sys.argv[1:], creationflags=subprocess.CREATE_NEW_CONSOLE)
+        print("Listo, se abrió la versión nueva.")
+        return True
+    except Exception as e:  # sin internet, proxy, permisos: seguir con esta versión
+        print("No se pudo buscar actualización:", e)
+        try:
+            os.remove(nuevo)
+        except OSError:
+            pass
+        if not os.path.exists(exe) and os.path.exists(viejo):
+            os.replace(viejo, exe)
+        return False
+
+
 def main():
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except (AttributeError, ValueError):
+        pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--origen", action="append", default=[], help="Origen extra permitido, p. ej. https://usuario.github.io")
     ap.add_argument("--sin-capa", action="store_true", help="No dibujar anotaciones sobre el escritorio")
+    ap.add_argument("--sin-actualizar", action="store_true", help="No buscar versiones nuevas al abrir")
+    ap.add_argument("--probar-captura", action="store_true", help="Medir la captura de pantalla y salir")
     args = ap.parse_args()
+    if args.probar_captura:
+        m = monitores()[0]
+        captura.ultimo = None
+        inicio = time.monotonic()
+        for _ in range(10):
+            captura.cuadro(m, 1920, 72)
+            captura.enviado = 0
+            captura.cursor = None
+        print(f"Captura: {captura.camaras.get(m) and 'DXGI' or 'GDI'}, {round((time.monotonic() - inicio) * 100)} ms por cuadro")
+        return
+    print(f"Agente de Multipantalla v{VERSION}")
+    if not args.sin_actualizar and actualizar():
+        return
     origenes = ORIGENES + [o.rstrip("/") for o in args.origen]
     threading.Thread(target=hilo_servidor, args=(origenes,), daemon=True).start()
+    if not args.sin_actualizar:
+        threading.Thread(target=revisar_actualizaciones, daemon=True).start()
     capa = Capa(dibujar=not args.sin_capa)
     try:
         capa.root.mainloop()

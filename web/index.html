@@ -290,8 +290,8 @@
     border-radius: 8px;
   }
   #txtReloj.fin { background: #fdd835; color: #3d3000; }
-  #selCalidad { font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 0; background: rgba(255,255,255,.16); color: #fff; }
-  #selCalidad option { color: var(--texto); }
+  #selCalidad, #selMonitor { font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 0; background: rgba(255,255,255,.16); color: #fff; }
+  #selCalidad option, #selMonitor option { color: var(--texto); }
   #panelTaller input { width: 70px; padding: 6px 8px; font-size: 14px; }
   #btnCaptura { padding: 6px 9px; display: flex; }
   #notas { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
@@ -340,6 +340,7 @@
       <option value="equilibrio">Equilibrio</option>
       <option value="fluidez">Fluidez (video)</option>
     </select>
+    <select id="selMonitor" class="oculto" title="Qué pantalla compartes"></select>
     <button id="btnCompartir">Compartir pantalla</button>
   </header>
 
@@ -377,8 +378,9 @@
     <button class="claro" id="btnAgenteCerrar">Cerrar</button>
   </div>
   <div id="avisoExterno" class="aviso oculto">
-    <span>Teams no deja capturar la pantalla aquí. Compártela desde el navegador; aquí la seguirás viendo.</span>
-    <button id="btnExterno">Compartir desde el navegador</button>
+    <span id="txtExterno">Para compartir sin salir de Teams, abre el agente. No se instala: descárgalo y ábrelo una vez; en cuanto lo detecte, empiezas a compartir.</span>
+    <button id="btnDescargarCaptura">Descargar agente</button>
+    <button class="claro" id="btnExterno">Usar el navegador</button>
     <button class="claro" id="btnCerrarAviso">Cerrar</button>
   </div>
   <div id="avisoPeticion" class="aviso oculto">
@@ -483,7 +485,7 @@ const st = {
   recibidos: {},         // id -> { stream, call }
   salientes: {},         // id espectador -> call
   principal: null,
-  agente: null,
+  agente: null, porAgente: false, esperandoAgente: false, monitores: [], monitor: 0,
   controlador: null,     // quién controla mi pantalla
   peticion: null,        // quién pide control
   controlando: null,     // a quién controlo yo
@@ -697,7 +699,8 @@ function mensajeDirecto(de, m) {
         st.peticion = de;
         $('txtPeticion').textContent = `${nombreDe(de)} pide controlar tu pantalla.`;
         $('avisoPeticion').classList.remove('oculto');
-      } else enviar(de, { t: 'control', ok: false });
+        avisarPeticion(de);
+      } else enviar(de, { t: 'control', ok: false, motivo: st.controlador ? 'ocupado' : 'sinAgente' });
       break;
     case 'soltar':
       if (st.controlador === de) terminarControlado();
@@ -705,8 +708,11 @@ function mensajeDirecto(de, m) {
     case 'control':
       $('btnPedir').textContent = 'Pedir control';
       $('btnPedir').disabled = false;
+      clearTimeout(esperaControl);
       if (m.ok) iniciarControl(de);
       else if (st.controlando === de) terminarControlando(false);
+      else notificar(m.motivo === 'ocupado' ? `${nombreDe(de)} ya le dio el control a alguien más.`
+        : m.motivo === 'sinAgente' ? `${nombreDe(de)} no tiene el agente abierto.` : `${nombreDe(de)} no aceptó el control.`);
       break;
     case 'in':
       if (st.controlador === de && !DEMO && st.agente?.readyState === 1 && m.e && typeof m.e === 'object') st.agente.send(JSON.stringify(m.e));
@@ -929,6 +935,12 @@ function pintar() {
   $('btnCompartir').classList.toggle('activo', !!st.miStream);
   $('selCalidad').classList.toggle('oculto', !st.miStream);
   $('selCalidad').value = st.calidad;
+  const verMon = !!(st.miStream && st.porAgente && st.monitores.length > 1);
+  $('selMonitor').classList.toggle('oculto', !verMon);
+  if (verMon && $('selMonitor').options.length !== st.monitores.length) {
+    $('selMonitor').innerHTML = st.monitores.map((m, i) => `<option value="${i}">Pantalla ${i + 1} (${m.w}x${m.h})</option>`).join('');
+  }
+  if (verMon) $('selMonitor').value = String(st.monitor);
   $('btnMano').textContent = st.mano ? 'Bajar la mano' : 'Levantar la mano';
   $('btnMano').classList.toggle('activo', st.mano);
   $('btnArchivo').classList.toggle('oculto', !controlo);
@@ -1103,6 +1115,7 @@ $('btnCompartir').onclick = async () => {
   try {
     let s;
     if (DEMO) { s = streamDemo(); st.miSuperficie = 'monitor'; }
+    else if (st.enTeams && st.agente?.readyState === 1) { s = streamAgente(); st.miSuperficie = 'monitor'; }
     else {
       if (!navigator.mediaDevices?.getDisplayMedia) throw Object.assign(new Error('sin soporte'), { name: 'NoSoportado' });
       s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } }, audio: false });
@@ -1111,6 +1124,9 @@ $('btnCompartir').onclick = async () => {
       if (st.agente?.readyState === 1) st.agente.send(JSON.stringify({ t: 'pantalla', w: ajustes.width, h: ajustes.height }));
     }
     st.miStream = s;
+    st.esperandoAgente = false;
+    try { if (!DEMO && Notification.permission === 'default') Notification.requestPermission(); } catch {}
+    $('avisoExterno').classList.add('oculto');
     $('avisoPide').classList.add('oculto');
     aplicarCalidad();
     if (!DEMO && !st.agente) $('panelAgente').classList.remove('oculto');
@@ -1121,7 +1137,7 @@ $('btnCompartir').onclick = async () => {
     pintar();
   } catch (e) {
     const rapido = performance.now() - inicio < 400;
-    if (st.enTeams && (e.name === 'NoSoportado' || rapido)) $('avisoExterno').classList.remove('oculto');
+    if (st.enTeams && (e.name === 'NoSoportado' || rapido)) { st.esperandoAgente = true; $('avisoExterno').classList.remove('oculto'); }
     else if (e.name !== 'NotAllowedError') error('No se pudo compartir: ' + e.message);
   }
 };
@@ -1132,6 +1148,7 @@ function dejarDeCompartir() {
   if (st.controlador) terminarControlado();
   st.miStream?.getTracks().forEach(t => t.stop());
   st.miStream = null;
+  if (st.porAgente) { st.porAgente = false; enviarAlAgente({ t: 'detener' }); }
   Object.values(st.salientes).forEach(c => { try { c.close(); } catch {} });
   st.salientes = {};
   enviarEstado();
@@ -1143,7 +1160,45 @@ $('btnExterno').onclick = async () => {
   try { await microsoftTeams.app.openLink(url); } catch { window.open(url, '_blank'); }
   $('avisoExterno').classList.add('oculto');
 };
-$('btnCerrarAviso').onclick = () => $('avisoExterno').classList.add('oculto');
+$('btnCerrarAviso').onclick = () => { st.esperandoAgente = false; $('avisoExterno').classList.add('oculto'); };
+$('btnDescargarCaptura').onclick = () => abrirExterno(URL_AGENTE);
+
+/* ---------- Compartir dentro de Teams: el agente captura y la página lo vuelve video ---------- */
+const CAPTURA_AGENTE = { nitidez: { fps: 8, jpeg: 82, ancho: 2560 }, equilibrio: { fps: 12, jpeg: 72, ancho: 1920 }, fluidez: { fps: 20, jpeg: 62, ancho: 1600 } };
+let lienzoAgente = null;
+function pedirCaptura(extra = {}) {
+  enviarAlAgente({ t: 'capturar', ...(CAPTURA_AGENTE[st.calidad] || CAPTURA_AGENTE.nitidez), ...extra });
+}
+function streamAgente() {
+  lienzoAgente = document.createElement('canvas');
+  lienzoAgente.width = 1280; lienzoAgente.height = 720;
+  const g = lienzoAgente.getContext('2d');
+  g.fillStyle = '#0b2a4a'; g.fillRect(0, 0, 1280, 720);
+  st.porAgente = true;
+  st.agenteCaptura = false;
+  pedirCaptura({ monitor: st.monitor });
+  // Un agente de versión anterior no contesta: avisar en vez de compartir una pantalla negra
+  setTimeout(() => {
+    if (st.porAgente && !st.agenteCaptura && st.miStream) {
+      dejarDeCompartir();
+      $('txtExterno').textContent = 'Tu agente es de una versión anterior. Descarga el nuevo, cierra el anterior y abre el nuevo para compartir sin salir de Teams.';
+      st.esperandoAgente = true;
+      $('avisoExterno').classList.remove('oculto');
+    }
+  }, 3000);
+  return lienzoAgente.captureStream();
+}
+async function cuadroAgente(blob) {
+  if (!st.porAgente || !lienzoAgente) return;
+  try {
+    const img = await createImageBitmap(blob);
+    if (lienzoAgente.width !== img.width || lienzoAgente.height !== img.height) { lienzoAgente.width = img.width; lienzoAgente.height = img.height; }
+    lienzoAgente.getContext('2d').drawImage(img, 0, 0);
+    img.close();
+  } catch {}
+  enviarAlAgente({ t: 'cuadroOk' });
+}
+$('selMonitor').onchange = ev => { st.monitor = +ev.target.value; pedirCaptura({ monitor: st.monitor }); };
 
 /* ---------- Invitar ---------- */
 const URL_AGENTE = 'https://github.com/Huicholo/pantallas-teams/releases/latest/download/agente-pantallas.exe';
@@ -1195,16 +1250,20 @@ function conectarAgente() {
     st.agente = ws;
     ultimaEscena = '';
     mostrarAgente(true);
-    if (st.miStream && !DEMO) {
+    if (st.esperandoAgente && !st.miStream) { st.esperandoAgente = false; setTimeout(() => $('btnCompartir').click(), 300); }
+    if (st.miStream && !DEMO && !st.porAgente) {
       const a = st.miStream.getVideoTracks()[0].getSettings();
       ws.send(JSON.stringify({ t: 'pantalla', w: a.width, h: a.height }));
     }
     enviarEstado();
   };
   ws.onmessage = ev => {
+    if (typeof ev.data !== 'string') return cuadroAgente(ev.data);
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
     if (m.t === 'portapapeles' && st.controlador && typeof m.s === 'string') enviar(st.controlador, { t: 'clip', s: m.s.slice(0, 100000) });
+    else if (m.t === 'capturando' && Array.isArray(m.monitores)) { st.agenteCaptura = true; st.monitores = m.monitores; st.monitor = +m.monitor || 0; pintar(); }
+    else if (m.t === 'respuestaPeticion' && m.id && m.id === st.peticion) $(m.ok ? 'btnPermitir' : 'btnNegar').click();
     else if (m.t === 'archivoListo') archivoGuardado(m.id, String(m.nombre || ''));
     else if (m.t === 'archivoError') notificar('No se pudo guardar un archivo: ' + String(m.motivo || '').slice(0, 80));
   };
@@ -1212,6 +1271,7 @@ function conectarAgente() {
     const habia = st.agente === ws;
     st.agente = null;
     mostrarAgente(false);
+    if (habia && st.porAgente && st.miStream) { dejarDeCompartir(); notificar('Se cerró el agente y dejaste de compartir.'); }
     if (habia) { if (st.controlador) terminarControlado(); enviarEstado(); }
     setTimeout(conectarAgente, 4000);
   };
@@ -1219,7 +1279,27 @@ function conectarAgente() {
 }
 
 /* ---------- Ser controlado ---------- */
+// Que la petición se note aunque estés en otra app: ventana del agente, sonido y título
+let esperaControl = null, parpadeo = null;
+const tituloBase = document.title;
+function avisarPeticion(de) {
+  enviarAlAgente({ t: 'peticion', id: de, nombre: nombreDe(de) });
+  try {
+    const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 880; g.gain.setValueAtTime(0.15, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.5);
+    o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.5);
+  } catch {}
+  try { if (document.hidden && Notification.permission === 'granted') new Notification('Multipantalla', { body: `${nombreDe(de)} pide controlar tu pantalla.` }); } catch {}
+  clearInterval(parpadeo);
+  let on = false;
+  parpadeo = setInterval(() => { on = !on; document.title = on ? 'Piden control' : tituloBase; }, 900);
+}
+function cerrarPeticion() {
+  clearInterval(parpadeo); document.title = tituloBase;
+  enviarAlAgente({ t: 'peticionCerrar' });
+}
 $('btnPermitir').onclick = () => {
+  cerrarPeticion();
   const id = st.peticion;
   st.peticion = null;
   $('avisoPeticion').classList.add('oculto');
@@ -1230,6 +1310,7 @@ $('btnPermitir').onclick = () => {
   $('avisoControlado').classList.remove('oculto');
 };
 $('btnNegar').onclick = () => {
+  cerrarPeticion();
   if (st.peticion) enviar(st.peticion, { t: 'control', ok: false });
   st.peticion = null;
   $('avisoPeticion').classList.add('oculto');
@@ -1250,7 +1331,12 @@ $('btnPedir').onclick = () => {
   enviar(st.principal, { t: 'pedirControl' });
   $('btnPedir').textContent = 'Esperando respuesta';
   $('btnPedir').disabled = true;
-  setTimeout(() => { $('btnPedir').textContent = 'Pedir control'; $('btnPedir').disabled = false; }, 15000);
+  const quien = st.principal;
+  clearTimeout(esperaControl);
+  esperaControl = setTimeout(() => {
+    $('btnPedir').textContent = 'Pedir control'; $('btnPedir').disabled = false;
+    notificar(`${nombreDe(quien)} no respondió. Puedes volver a pedirlo.`);
+  }, 30000);
 };
 $('btnSoltar').onclick = () => terminarControlando(true);
 
@@ -1837,7 +1923,8 @@ function aplicarCalidad() {
   if (!pista) return;
   const q = CALIDADES[st.calidad] || CALIDADES.nitidez;
   try { pista.contentHint = q.hint; } catch {}
-  if (!DEMO) pista.applyConstraints({ frameRate: { max: q.fps } }).catch(() => {});
+  if (st.porAgente) pedirCaptura();
+  else if (!DEMO) pista.applyConstraints({ frameRate: { max: q.fps } }).catch(() => {});
   ajustarEnvio();
 }
 // Con más espectadores, menos bits por cada uno (todas salen de esta computadora)
